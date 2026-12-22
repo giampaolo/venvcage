@@ -46,8 +46,11 @@ venvcage is not on PyPI yet. Install it from a checkout, as a tool:
 ```console
 git clone https://github.com/giampaolo/venvcage.git
 cd venvcage
-uv tool install --editable .
+make install
 ```
+
+This runs `uv tool install --editable .`, which puts the `venvcage` command
+in `~/.local/bin`.
 
 ## Usage
 

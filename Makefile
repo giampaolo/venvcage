@@ -12,13 +12,13 @@ export PATH := $(VENV)/bin:$(PATH)
 # Require .venv, else we'd silently use the system python3. (.DEFAULT is
 # what bash completion runs.)
 ifeq ($(shell test -d "$(VENV)" && echo 1),)
-ifneq ($(filter-out .DEFAULT venv clean help,$(MAKECMDGOALS)),)
+ifneq ($(filter-out .DEFAULT venv clean help install uninstall,$(MAKECMDGOALS)),)
 $(error $(VENV) is missing, run `make venv` first)
 endif
 endif
 
 .DEFAULT_GOAL := help
-.PHONY: clean venv
+.PHONY: clean venv install uninstall
 
 # =====================================================================
 # Install
@@ -46,6 +46,12 @@ clean:  ## Remove build and temp files.
 venv:  ## Create .venv if missing, install all deps (or GROUP=lint|test).
 	test -d "$(VENV)" || uv venv --python $(PYTHON) --no-managed-python "$(VENV)"
 	uv pip install --python "$(VENV)" --upgrade --group $(GROUP) --editable .
+
+install:  ## Install the venvcage command for the user, as a uv tool.
+	uv tool install --editable .
+
+uninstall:  ## Remove the venvcage command.
+	uv tool uninstall venvcage
 
 # =====================================================================
 # Tests
