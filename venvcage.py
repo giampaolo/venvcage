@@ -12,6 +12,7 @@ import tomllib
 
 STUB_MARK = "# venvcage"
 
+COMMAND = None
 PROJECT = None
 
 
@@ -24,14 +25,33 @@ def normpath(path):
     return os.path.normpath(os.path.expanduser(path))
 
 
-def load_config():
+def config_path():
     base = os.environ.get("XDG_CONFIG_HOME") or normpath("~/.config")
-    path = os.path.join(base, "venvcage.toml")
+    return os.path.join(base, "venvcage.toml")
+
+
+def load_config():
     try:
-        with open(path, "rb") as f:
+        with open(config_path(), "rb") as f:
             return tomllib.load(f)
-    except (OSError, tomllib.TOMLDecodeError) as err:
-        die(f"can't read {path}: {err}")
+    except FileNotFoundError:
+        return {}
+
+
+def add_project(project):
+    home = normpath("~")
+    key = project
+    if project.startswith(home + "/"):
+        key = "~" + project[len(home) :]
+    key = key.replace("\\", "\\\\").replace('"', '\\"')
+
+    path = config_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "a+") as f:
+        f.seek(0)
+        text = f.read()
+        sep = "" if not text else "\n" if text.endswith("\n") else "\n\n"
+        f.write(f'{sep}["{key}"]\n')
 
 
 def project_conf(config, project):
@@ -164,9 +184,11 @@ def install(project):
     bin = os.path.join(project, ".venv", "bin")
     python = os.path.join(bin, "python")
     check_venv(project)
-    conf = project_conf(load_config(), project)
-    if conf is None:
-        die(f"{project} is not listed in the config")
+    config = load_config()
+    listed = project_conf(config, project) is not None
+    if not listed:
+        config[project] = {}
+    conf = project_conf(config, project)
     # Installed already: write the stub again, this file may have moved.
     real = stub_interpreter(python)
     if real is None:
@@ -188,6 +210,8 @@ def install(project):
         "--run",
         real,
     ]
+    if not listed:
+        add_project(project)
     stub = f'#!/bin/sh\n{STUB_MARK}\nexec {shlex.join(cmd)} "$0" "$@"\n'
     os.unlink(python)
     with open(python, "w") as f:
@@ -196,8 +220,23 @@ def install(project):
     print(f"venvcage: installed in {project}")
 
 
+def list_projects():
+    keys = [key for key in load_config() if key != "defaults"]
+    width = max([len(key) for key in keys], default=0)
+    for key in keys:
+        project = normpath(key)
+        python = os.path.join(project, ".venv", "bin", "python")
+        if not os.path.isdir(project):
+            status = "missing"
+        elif stub_interpreter(python):
+            status = "caged"
+        else:
+            status = "NOT caged"
+        print(f"{key.ljust(width)}  {status}")
+
+
 def parse_cli():
-    global PROJECT
+    global COMMAND, PROJECT
 
     import argparse
 
@@ -207,15 +246,20 @@ def parse_cli():
         "install", help="put the launcher in <project>/.venv/bin/python"
     )
     cmd.add_argument("project")
+    sub.add_parser("list", help="show the projects in the config")
     args = parser.parse_args()
-    PROJECT = args.project
+    COMMAND = args.command
+    PROJECT = getattr(args, "project", None)
 
 
 def main():
     if sys.argv[1:2] == ["--run"]:
         run(sys.argv[2:])
     parse_cli()
-    install(PROJECT)
+    if COMMAND == "list":
+        list_projects()
+    else:
+        install(PROJECT)
 
 
 if __name__ == "__main__":

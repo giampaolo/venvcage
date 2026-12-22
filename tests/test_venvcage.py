@@ -26,6 +26,21 @@ class TestConfig:
         }
         assert venvcage.project_conf(config, "/p/nope") is None
 
+    def test_no_config_file(self):
+        tmp = tempfile.mkdtemp()
+        old = os.environ.get("XDG_CONFIG_HOME")
+        os.environ["XDG_CONFIG_HOME"] = tmp
+        try:
+            assert venvcage.load_config() == {}
+            venvcage.add_project("/p/proj")
+            assert venvcage.load_config() == {"/p/proj": {}}
+        finally:
+            shutil.rmtree(tmp)
+            if old is None:
+                del os.environ["XDG_CONFIG_HOME"]
+            else:
+                os.environ["XDG_CONFIG_HOME"] = old
+
 
 class TestBwrapArgs:
     def setup_method(self):
@@ -117,6 +132,7 @@ class TestSandbox:
                 os.unlink(os.path.join(venv, "bin", name))
         os.symlink(real, self.python)
         os.symlink("python", self.python + "3")
+        self.config = os.path.join(self.home, ".config", "venvcage.toml")
         self.env = dict(os.environ, HOME=self.home)
         self.env.pop("XDG_CONFIG_HOME", None)
         self.env.pop("PYTHONPYCACHEPREFIX", None)
@@ -129,8 +145,7 @@ class TestSandbox:
         prefix = sys.base_prefix
         ro = [prefix, os.path.realpath(prefix)]
         defaults = f"[defaults]\nro = {ro}\n"
-        path = os.path.join(self.home, ".config", "venvcage.toml")
-        with open(path, "w") as f:
+        with open(self.config, "w") as f:
             f.write(defaults + text)
 
     def install(self):
@@ -184,12 +199,44 @@ class TestSandbox:
         with open(self.python) as f:
             assert f.read().split("\n")[1] == venvcage.STUB_MARK
 
-    def test_not_listed(self):
+    def test_install_adds_project(self):
         self.write_config("")
-        ret = self.install()
+        assert self.install().returncode == 0
+        assert self.install().returncode == 0
+        with open(self.config) as f:
+            lines = f.read().split("\n")
+        assert lines[-3:] == ["", '["~/my proj"]', ""]
+        assert lines.count('["~/my proj"]') == 1
+        assert self.py("print('ran')").stdout == "ran\n"
+
+    def test_run_not_listed(self):
+        self.write_config(f'["{self.project}"]\n')
+        self.install()
+        self.write_config("")
+        ret = self.py("print('ran')")
         assert ret.returncode == 1
-        assert "venvcage:" in ret.stderr
-        assert os.path.islink(self.python)
+        assert ret.stdout == ""
+        assert "not listed" in ret.stderr
+
+    def test_list(self):
+        other = os.path.join(self.home, "other")
+        os.makedirs(os.path.join(other, ".venv", "bin"))
+        self.write_config(f'["{self.project}"]\n["~/other"]\n["~/gone"]\n')
+        self.install()
+        ret = subprocess.run(
+            [sys.executable, venvcage.__file__, "list"],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        rows = [line.split("  ", 1) for line in ret.stdout.splitlines()]
+        rows = [[key, status.strip()] for key, status in rows]
+        assert rows == [
+            [self.project, "caged"],
+            ["~/other", "NOT caged"],
+            ["~/gone", "missing"],
+        ]
 
     def test_stdlib_layout_refused(self):
         self.write_config(f'["{self.project}"]\n')
@@ -202,8 +249,7 @@ class TestSandbox:
         assert os.path.islink(self.python)
 
     def test_interpreter_not_visible(self):
-        path = os.path.join(self.home, ".config", "venvcage.toml")
-        with open(path, "w") as f:
+        with open(self.config, "w") as f:
             f.write(f'["{self.project}"]\n')
         os.unlink(self.python)
         os.symlink(os.path.join(self.home, "secret"), self.python)
