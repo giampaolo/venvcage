@@ -12,8 +12,25 @@ import tomllib
 
 STUB_MARK = "# venvcage"
 
+COMPLETION = """\
+_venvcage() {
+    local cur=${COMP_WORDS[COMP_CWORD]}
+    local words=
+    if [ "$COMP_CWORD" -eq 1 ]; then
+        words="install list completion"
+    elif [ "${COMP_WORDS[1]}" = install ]; then
+        compopt -o dirnames
+    elif [ "${COMP_WORDS[1]}" = completion ]; then
+        words="bash --install"
+    fi
+    mapfile -t COMPREPLY < <(compgen -W "$words" -- "$cur")
+}
+complete -F _venvcage venvcage
+"""
+
 COMMAND = None
 PROJECT = None
+INSTALL = False
 
 
 def die(msg):
@@ -282,8 +299,22 @@ def list_projects():
         print(f"{key.ljust(width)}  {status}")
 
 
+def completion():
+    if not INSTALL:
+        print(COMPLETION, end="")
+        return
+
+    # Bash loads it from here the first time Tab is pressed.
+    base = os.environ.get("XDG_DATA_HOME") or normpath("~/.local/share")
+    path = os.path.join(base, "bash-completion", "completions", "venvcage")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(COMPLETION)
+    print(f"wrote {path}")
+
+
 def parse_cli():
-    global COMMAND, PROJECT
+    global COMMAND, PROJECT, INSTALL
 
     import argparse
 
@@ -294,9 +325,15 @@ def parse_cli():
     )
     cmd.add_argument("project")
     sub.add_parser("list", help="show the projects in the config")
+    cmd = sub.add_parser("completion", help="print the shell completion")
+    cmd.add_argument("shell", choices=["bash"])
+    cmd.add_argument(
+        "--install", action="store_true", help="write it where bash finds it"
+    )
     args = parser.parse_args()
     COMMAND = args.command
     PROJECT = getattr(args, "project", None)
+    INSTALL = getattr(args, "install", False)
 
 
 def main():
@@ -305,6 +342,8 @@ def main():
     parse_cli()
     if COMMAND == "list":
         list_projects()
+    elif COMMAND == "completion":
+        completion()
     else:
         install(PROJECT)
 

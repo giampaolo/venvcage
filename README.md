@@ -50,7 +50,8 @@ make install
 ```
 
 This runs `uv tool install --editable .`, which puts the `venvcage` command
-in `~/.local/bin`.
+in `~/.local/bin`, and installs the bash completion
+(`venvcage completion bash --install`):
 
 ## Usage
 

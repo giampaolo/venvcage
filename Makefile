@@ -49,9 +49,11 @@ venv:  ## Create .venv if missing, install all deps (or GROUP=lint|test).
 
 install:  ## Install the venvcage command for the user, as a uv tool.
 	uv tool install --editable .
+	$(PYTHON) venvcage.py completion bash --install
 
 uninstall:  ## Remove the venvcage command.
 	uv tool uninstall venvcage
+	rm -fv "$${XDG_DATA_HOME:-$$HOME/.local/share}/bash-completion/completions/venvcage"
 
 # =====================================================================
 # Tests

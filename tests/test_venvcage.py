@@ -328,3 +328,48 @@ class TestSandbox:
         with open(self.python) as f:
             assert f.read() == stub
         assert self.py("print('ran')").stdout == "ran\n"
+
+
+class TestCompletion:
+    def setup_method(self):
+        self.tmp = tempfile.mkdtemp()
+
+    def teardown_method(self):
+        shutil.rmtree(self.tmp)
+
+    def complete(self, script, *words):
+        code = (
+            f"source {script}\n"
+            f"COMP_WORDS=({' '.join(words)})\n"
+            f"COMP_CWORD={len(words) - 1}\n"
+            "_venvcage\n"
+            'echo "${COMPREPLY[@]}"\n'
+        )
+        ret = subprocess.run(
+            ["bash", "-c", code], capture_output=True, text=True, check=True
+        )
+        return ret.stdout.split()
+
+    def test_install(self):
+        ret = subprocess.run(
+            [sys.executable, venvcage.__file__]
+            + ["completion", "bash", "--install"],
+            env=dict(os.environ, XDG_DATA_HOME=self.tmp),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        script = os.path.join(
+            self.tmp, "bash-completion", "completions", "venvcage"
+        )
+        assert ret.stdout.strip() == f"venvcage: wrote {script}"
+        assert self.complete(script, "venvcage", "''") == [
+            "install",
+            "list",
+            "completion",
+        ]
+        assert self.complete(script, "venvcage", "li") == ["list"]
+        assert self.complete(script, "venvcage", "completion", "''") == [
+            "bash",
+            "--install",
+        ]
