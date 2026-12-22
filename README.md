@@ -62,6 +62,9 @@ This also adds the project to `~/.config/venvcage.toml`, creating the file
 if it's missing:
 
 ```toml
+[defaults]
+ro = ["~/.cache/uv"]
+
 ["~/src/myproject"]
 ```
 

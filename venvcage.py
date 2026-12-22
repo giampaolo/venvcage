@@ -38,20 +38,44 @@ def load_config():
         return {}
 
 
-def add_project(project):
+def tilde(path):
     home = normpath("~")
-    key = project
-    if project.startswith(home + "/"):
-        key = "~" + project[len(home) :]
-    key = key.replace("\\", "\\\\").replace('"', '\\"')
+    if path.startswith(home + "/"):
+        path = "~" + path[len(home) :]
+    return path.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def add_defaults():
+    # Not at the top: --run doesn't need it and it's slow to import.
+    import subprocess
+
+    try:
+        out = subprocess.run(
+            ["uv", "cache", "dir"], capture_output=True, text=True, check=True
+        ).stdout
+    except FileNotFoundError:
+        # No uv, no cache to show.
+        return
 
     path = config_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "a+") as f:
         f.seek(0)
         text = f.read()
+        f.seek(0)
+        f.truncate()
+        sep = "\n" if text else ""
+        f.write(f'[defaults]\nro = ["{tilde(out.strip())}"]\n{sep}{text}')
+
+
+def add_project(project):
+    path = config_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "a+") as f:
+        f.seek(0)
+        text = f.read()
         sep = "" if not text else "\n" if text.endswith("\n") else "\n\n"
-        f.write(f'{sep}["{key}"]\n')
+        f.write(f'{sep}["{tilde(project)}"]\n')
 
 
 def project_conf(config, project):
@@ -210,6 +234,8 @@ def install(project):
         "--run",
         real,
     ]
+    if "defaults" not in config:
+        add_defaults()
     if not listed:
         add_project(project)
     stub = f'#!/bin/sh\n{STUB_MARK}\nexec {shlex.join(cmd)} "$0" "$@"\n'

@@ -3,6 +3,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 import pytest
 
@@ -208,6 +209,19 @@ class TestSandbox:
         assert lines[-3:] == ["", '["~/my proj"]', ""]
         assert lines.count('["~/my proj"]') == 1
         assert self.py("print('ran')").stdout == "ran\n"
+
+    def test_install_adds_defaults(self):
+        assert self.install().returncode == 0
+        with open(self.config, "rb") as f:
+            config = tomllib.load(f)
+        assert config["defaults"] == {"ro": ["~/.cache/uv"]}
+        assert list(config) == ["defaults", "~/my proj"]
+
+    def test_install_keeps_defaults(self):
+        self.write_config("")
+        assert self.install().returncode == 0
+        with open(self.config, "rb") as f:
+            assert "~/.cache/uv" not in tomllib.load(f)["defaults"]["ro"]
 
     def test_run_not_listed(self):
         self.write_config(f'["{self.project}"]\n')
