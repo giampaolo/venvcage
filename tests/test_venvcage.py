@@ -13,17 +13,19 @@ import venvcage
 class TestConfig:
     def test_project_conf(self):
         config = {
-            "defaults": {"ro": ["/opt/tools"]},
-            "/p/proj/": {"rw": ["/data"]},
+            "defaults": {"ro": ["/opt/tools"], "confined_by": ["foo"]},
+            "/p/proj/": {"rw": ["/data"], "confined_by": ["bar"]},
             "/p/a/../other": {},
         }
         assert venvcage.project_conf(config, "/p/proj") == {
             "ro": ["/opt/tools"],
             "rw": ["/data"],
+            "confined_by": ["foo", "bar"],
         }
         assert venvcage.project_conf(config, "/p/other") == {
             "ro": ["/opt/tools"],
             "rw": [],
+            "confined_by": ["foo"],
         }
         assert venvcage.project_conf(config, "/p/nope") is None
 
@@ -230,6 +232,19 @@ class TestSandbox:
         assert self.install().returncode == 0
         with open(self.config, "rb") as f:
             assert "~/.cache/uv" not in tomllib.load(f)["defaults"]["ro"]
+
+    def test_confined_by(self):
+        profiles = venvcage.apparmor_profiles()
+        if not profiles:
+            pytest.skip("no AppArmor")
+        text = f'["{self.project}"]\nconfined_by = ["{profiles[0]}"]\n'
+        self.write_config(text)
+        assert self.install().returncode == 0
+        secret = os.path.join(self.home, "secret")
+        code = f"import sys; print(sys.prefix); print(open({secret!r}).read())"
+        ret = self.py(code)
+        venv = os.path.dirname(os.path.dirname(self.python))
+        assert ret.stdout.split("\n")[:2] == [venv, "x"]
 
     def test_run_not_listed(self):
         self.write_config(f'["{self.project}"]\n')

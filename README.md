@@ -112,6 +112,21 @@ If the venv's interpreter isn't under `/usr` (a Python installed by uv, pyenv
 and the like), its directory has to be listed, as above. `venvcage install`
 tells you when it's missing.
 
+### Programs confined by AppArmor
+
+bubblewrap can't start from a program whose AppArmor profile forbids user
+namespaces (an editor you confined yourself, for example). `confined_by` lists
+the profiles under which venvcage skips the sandbox and starts the real
+interpreter, since the profile is already doing the job:
+
+```toml
+[defaults]
+confined_by = ["my-editor"]
+```
+
+There the code sees what that profile lets it see, which is usually more than
+the project directory.
+
 ## What it doesn't protect from
 
 - **The network is open.** Code in the sandbox can't read your keys, but it
@@ -139,7 +154,8 @@ tells you when it's missing.
 - `.venv` must be a real directory, not a symlink.
 - No host processes and no `/sys` inside (list `/sys` in `ro` if needed).
 - It can't start from a program that is itself confined in a way that
-  forbids user namespaces (an editor under AppArmor, a container).
+  forbids user namespaces (an editor under AppArmor, a container), unless the
+  profile is listed in `confined_by`.
 
 ## Requirements
 

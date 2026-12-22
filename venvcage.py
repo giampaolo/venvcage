@@ -93,7 +93,21 @@ def project_conf(config, project):
     for mode in ("ro", "rw"):
         paths = defaults.get(mode, []) + table.get(mode, [])
         conf[mode] = [normpath(p) for p in paths]
+    conf["confined_by"] = defaults.get("confined_by", []) + table.get(
+        "confined_by", []
+    )
     return conf
+
+
+def apparmor_profiles():
+    try:
+        with open("/proc/self/attr/apparmor/current") as f:
+            label = f.read().strip()
+    except FileNotFoundError:
+        # No AppArmor.
+        return []
+    # E.g. "foo (enforce)", or "foo//&bar (enforce)" when stacked.
+    return [name.split(" (")[0] for name in label.split("//&")]
 
 
 def venv_bin_args(bin, real):
@@ -164,6 +178,11 @@ def run(argv):
     conf = project_conf(load_config(), project)
     if conf is None:
         die(f"{project} is not listed in the config")
+
+    confined_by = conf["confined_by"]
+    if confined_by and set(confined_by) & set(apparmor_profiles()):
+        # bwrap can't start under these profiles.
+        os.execv(real, [argv0, *rest])
 
     home = normpath("~")
     pycache = os.environ.get("PYTHONPYCACHEPREFIX")
