@@ -232,3 +232,16 @@ class TestSandbox:
         assert ret.returncode == 1
         assert ret.stdout == ""
         assert "symlink" in ret.stderr
+
+    def test_install_again(self):
+        self.write_config(f'["{self.project}"]\n')
+        self.install()
+        with open(self.python) as f:
+            stub = f.read()
+        with open(self.python, "w") as f:
+            f.write(stub.replace(venvcage.__file__, "/moved/venvcage.py"))
+        assert self.py("print('ran')").returncode != 0
+        assert self.install().returncode == 0
+        with open(self.python) as f:
+            assert f.read() == stub
+        assert self.py("print('ran')").stdout == "ran\n"

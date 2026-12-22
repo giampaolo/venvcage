@@ -128,20 +128,29 @@ def run(argv):
         die("bwrap not found, install bubblewrap")
 
 
-def is_stub(path):
+def stub_interpreter(path):
     if os.path.islink(path) or not os.path.isfile(path):
-        return False
+        return None
     with open(path, errors="replace") as f:
-        return f.read(200).split("\n")[1:2] == [STUB_MARK]
+        lines = f.read().split("\n")
+    if lines[1:2] != [STUB_MARK]:
+        return None
+    try:
+        args = shlex.split(lines[2])
+        return args[args.index("--run") + 1]
+    except (ValueError, IndexError):
+        die(f"can't read the interpreter from {path}, recreate the venv")
 
 
-def check_layout(bin):
-    python = os.path.join(bin, "python")
+def check_python(python):
     if not os.path.islink(python) or not os.path.isabs(os.readlink(python)):
         die(
             f"unsupported venv layout: {python} is not a symlink to an"
             " interpreter outside the venv"
         )
+
+
+def check_aliases(bin):
     for name in os.listdir(bin):
         path = os.path.join(bin, name)
         if not name.startswith("python") or name == "python":
@@ -155,14 +164,15 @@ def install(project):
     bin = os.path.join(project, ".venv", "bin")
     python = os.path.join(bin, "python")
     check_venv(project)
-    if is_stub(python):
-        print(f"venvcage: already installed in {project}")
-        return
     conf = project_conf(load_config(), project)
     if conf is None:
         die(f"{project} is not listed in the config")
-    check_layout(bin)
-    real = os.path.realpath(python)
+    # Installed already: write the stub again, this file may have moved.
+    real = stub_interpreter(python)
+    if real is None:
+        check_python(python)
+        real = os.path.realpath(python)
+    check_aliases(bin)
     visible = ["/usr", *conf["ro"], *conf["rw"]]
     if not any(real.startswith(path + "/") for path in visible):
         die(
