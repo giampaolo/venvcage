@@ -20,12 +20,12 @@ def die(msg):
     sys.exit(1)
 
 
-def norm(path):
+def normpath(path):
     return os.path.normpath(os.path.expanduser(path))
 
 
 def load_config():
-    base = os.environ.get("XDG_CONFIG_HOME") or norm("~/.config")
+    base = os.environ.get("XDG_CONFIG_HOME") or normpath("~/.config")
     path = os.path.join(base, "venvcage.toml")
     try:
         with open(path, "rb") as f:
@@ -37,7 +37,7 @@ def load_config():
 def project_conf(config, project):
     table = None
     for key in config:
-        if key != "defaults" and norm(key) == project:
+        if key != "defaults" and normpath(key) == project:
             table = config[key]
     if table is None:
         return None
@@ -46,7 +46,7 @@ def project_conf(config, project):
     conf = {}
     for mode in ("ro", "rw"):
         paths = defaults.get(mode, []) + table.get(mode, [])
-        conf[mode] = [norm(p) for p in paths]
+        conf[mode] = [normpath(p) for p in paths]
     return conf
 
 
@@ -119,7 +119,7 @@ def run(argv):
     if conf is None:
         die(f"{project} is not listed in the config")
 
-    home = norm("~")
+    home = normpath("~")
     pycache = os.environ.get("PYTHONPYCACHEPREFIX")
     args = bwrap_args(project, real, conf, home, os.getcwd(), pycache)
     try:
@@ -160,7 +160,7 @@ def check_aliases(bin):
 
 
 def install(project):
-    project = os.path.abspath(norm(project))
+    project = os.path.abspath(normpath(project))
     bin = os.path.join(project, ".venv", "bin")
     python = os.path.join(bin, "python")
     check_venv(project)
