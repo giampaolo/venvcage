@@ -48,7 +48,7 @@ venv:  ## Create .venv if missing, install all deps (or GROUP=lint|test).
 	uv pip install --python "$(VENV)" --upgrade --group $(GROUP) --editable .
 
 install:  ## Install the venvcage command for the user, as a uv tool.
-	uv tool install --editable .
+	uv tool install --no-managed-python --editable .
 	$(PYTHON) venvcage.py completion bash --install
 
 uninstall:  ## Remove the venvcage command.

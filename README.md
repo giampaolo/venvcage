@@ -49,9 +49,9 @@ cd venvcage
 make install
 ```
 
-This runs `uv tool install --editable .`, which puts the `venvcage` command
-in `~/.local/bin`, and installs the bash completion
-(`venvcage completion bash --install`):
+This installs venvcage as a uv tool, on the system Python. The `venvcage`
+command ends up in `~/.local/bin`. It also installs the bash completion
+(`venvcage completion bash --install`).
 
 ## Usage
 
