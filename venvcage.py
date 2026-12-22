@@ -61,7 +61,7 @@ def add_defaults():
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "a+") as f:
         f.seek(0)
-        text = f.read()
+        text = f.read().lstrip()
         f.seek(0)
         f.truncate()
         sep = "\n" if text else ""
@@ -73,9 +73,11 @@ def add_project(project):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "a+") as f:
         f.seek(0)
-        text = f.read()
-        sep = "" if not text else "\n" if text.endswith("\n") else "\n\n"
-        f.write(f'{sep}["{tilde(project)}"]\n')
+        text = f.read().rstrip()
+        f.seek(0)
+        f.truncate()
+        sep = "\n\n" if text else ""
+        f.write(f'{text}{sep}["{tilde(project)}"]\n')
 
 
 def project_conf(config, project):

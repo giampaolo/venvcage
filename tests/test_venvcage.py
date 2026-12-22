@@ -217,6 +217,14 @@ class TestSandbox:
         assert config["defaults"] == {"ro": ["~/.cache/uv"]}
         assert list(config) == ["defaults", "~/my proj"]
 
+    def test_install_blank_config(self):
+        with open(self.config, "w") as f:
+            f.write("\n\n")
+        assert self.install().returncode == 0
+        with open(self.config) as f:
+            text = f.read()
+        assert text == '[defaults]\nro = ["~/.cache/uv"]\n\n["~/my proj"]\n'
+
     def test_install_keeps_defaults(self):
         self.write_config("")
         assert self.install().returncode == 0
