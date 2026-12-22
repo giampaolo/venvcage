@@ -44,9 +44,7 @@ class TestBwrapArgs:
 
     def pairs(self, args, flag):
         return [
-            (args[i + 1], args[i + 2])
-            for i, a in enumerate(args)
-            if a == flag
+            (args[i + 1], args[i + 2]) for i, a in enumerate(args) if a == flag
         ]
 
     def test_binds(self):
@@ -89,7 +87,8 @@ def can_sandbox():
     if shutil.which("bwrap") is None:
         return False
     cmd = ["bwrap", "--ro-bind", "/", "/", "--unshare-pid", "true"]
-    return subprocess.run(cmd, capture_output=True).returncode == 0
+    ret = subprocess.run(cmd, capture_output=True, check=False)
+    return ret.returncode == 0
 
 
 @pytest.mark.skipif(not can_sandbox(), reason="bwrap can't run here")
@@ -105,9 +104,7 @@ class TestSandbox:
         venv = os.path.join(self.project, ".venv")
         # Not sys.executable: it may be a venv the sandbox can't see.
         base = os.path.realpath(sys.executable)
-        subprocess.run(
-            [base, "-m", "venv", "--without-pip", venv], check=True
-        )
+        subprocess.run([base, "-m", "venv", "--without-pip", venv], check=True)
         self.python = os.path.join(venv, "bin", "python")
         self.stdlib_layout = os.path.join(self.tmp, "stdlib-bin")
         shutil.copytree(
@@ -142,6 +139,7 @@ class TestSandbox:
             env=self.env,
             capture_output=True,
             text=True,
+            check=False,
         )
 
     def py(self, code, exe=None, cwd=None):
@@ -151,6 +149,7 @@ class TestSandbox:
             cwd=cwd or self.project,
             capture_output=True,
             text=True,
+            check=False,
         )
 
     def test_isolation(self):

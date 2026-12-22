@@ -35,10 +35,11 @@ def load_config():
 
 
 def project_conf(config, project):
-    for key, table in config.items():
+    table = None
+    for key in config:
         if key != "defaults" and norm(key) == project:
-            break
-    else:
+            table = config[key]
+    if table is None:
         return None
 
     defaults = config.get("defaults", {})

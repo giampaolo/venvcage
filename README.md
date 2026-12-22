@@ -37,6 +37,16 @@ Inside the sandbox:
 cache, which every other venv shares: a file changed in one venv would change
 in all of them.
 
+## Install
+
+venvcage is not on PyPI yet. Install it from a checkout, as a tool:
+
+```console
+$ git clone https://github.com/giampaolo/venvcage.git
+$ cd venvcage
+$ uv tool install --editable .
+```
+
 ## Usage
 
 List the project in `~/.config/venvcage.toml`:
@@ -47,14 +57,19 @@ List the project in `~/.config/venvcage.toml`:
 
 Install the launcher into its venv:
 
-    $ venvcage install ~/src/myproject
-    venvcage: installed in /home/me/src/myproject
+
+```console
+$ venvcage install ~/src/myproject
+venvcage: installed in /home/me/src/myproject
+```
 
 That's it:
 
-    $ cd ~/src/myproject
-    $ python -c "open('/home/me/.ssh/id_rsa')"
-    FileNotFoundError: [Errno 2] No such file or directory: '/home/me/.ssh/id_rsa'
+```console
+$ cd ~/src/myproject
+$ python -c "open('/home/me/.ssh/id_rsa')"
+FileNotFoundError: [Errno 2] No such file or directory: '/home/me/.ssh/id_rsa'
+```
 
 To undo, recreate the venv (`uv venv`).
 
@@ -113,12 +128,11 @@ tells you when it's missing.
 
 ## Requirements
 
-bubblewrap and Python 3.11+. No root.
+Python 3.11+ and [bubblewrap]. On Debian / Ubuntu:
 
-## Cost
-
-About 25 ms per command. A Python that starts another Python inside the
-sandbox doesn't pay it again.
+```console
+$ sudo apt install bubblewrap
+```
 
 ## Similar projects
 
