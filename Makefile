@@ -31,6 +31,7 @@ clean:  ## Remove build and temp files.
 		.pytest_cache \
 		.ruff_cache/ \
 		build/ \
+		docs/_build/ \
 		dist/ \
 		htmlcov/
 	@find . -path './.*' -prune -o \( \
@@ -43,7 +44,7 @@ clean:  ## Remove build and temp files.
 		\) \
 	\) -prune -exec rm -rfv -- {} +
 
-venv:  ## Create .venv if missing, install all deps (or GROUP=lint|test).
+venv:  ## Create .venv if missing, install all deps (or GROUP=docs|lint|test).
 	test -d "$(VENV)" || uv venv --python $(PYTHON) --no-managed-python "$(VENV)"
 	uv pip install --python "$(VENV)" --upgrade --group $(GROUP) --editable .
 

@@ -1,0 +1,69 @@
+"""Sphinx configuration file.
+
+Sphinx doc:
+https://www.sphinx-doc.org/en/master/usage/configuration.html
+"""
+
+import pathlib
+import time
+import tomllib
+
+_HERE = pathlib.Path(__file__).resolve().parent
+_ROOT_DIR = _HERE.parent
+
+with open(_ROOT_DIR / "pyproject.toml", "rb") as f:
+    _PYPROJECT = tomllib.load(f)["project"]
+
+PROJECT_NAME = "venvcage"
+AUTHOR = "Giampaolo Rodola"
+THIS_YEAR = time.strftime("%Y")
+VERSION = _PYPROJECT["version"]
+GITHUB_URL = "https://github.com/giampaolo/venvcage"
+
+# =====================================================================
+# Core
+# =====================================================================
+
+needs_sphinx = "9.1"
+language = "en"
+nitpicky = True  # always warn on unresolved cross-references
+
+# =====================================================================
+# Extensions
+# =====================================================================
+
+extensions = [
+    "sphinx.ext.extlinks",
+    "sphinx_copybutton",
+]
+
+extlinks = {
+    "gh": (GITHUB_URL + "/issues/%s", "#%s"),
+}
+
+# =====================================================================
+# Project metadata
+# =====================================================================
+
+project = PROJECT_NAME
+author = AUTHOR
+version = release = VERSION
+copyright = f"{THIS_YEAR} {AUTHOR}"  # shown in the footer
+
+# =====================================================================
+# Paths and exclusions
+# =====================================================================
+
+exclude_patterns = ["_build"]
+
+# =====================================================================
+# HTML
+# =====================================================================
+
+html_theme = "pydata_sphinx_theme"
+html_title = PROJECT_NAME
+html_theme_options = {
+    "github_url": GITHUB_URL,
+    "show_prev_next": True,
+    "navigation_with_keys": False,
+}
