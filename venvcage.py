@@ -1,0 +1,211 @@
+"""Run a project's virtualenv inside a bubblewrap sandbox.
+
+`venvcage install <project>` replaces <project>/.venv/bin/python with
+a stub. The stub runs this file with --run, which starts the real
+interpreter in a sandbox that sees only the project.
+"""
+
+import os
+import shlex
+import sys
+import tomllib
+
+STUB_MARK = "# venvcage"
+
+PROJECT = None
+
+
+def die(msg):
+    print(f"venvcage: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def norm(path):
+    return os.path.normpath(os.path.expanduser(path))
+
+
+def load_config():
+    base = os.environ.get("XDG_CONFIG_HOME") or norm("~/.config")
+    path = os.path.join(base, "venvcage.toml")
+    try:
+        with open(path, "rb") as f:
+            return tomllib.load(f)
+    except (OSError, tomllib.TOMLDecodeError) as err:
+        die(f"can't read {path}: {err}")
+
+
+def project_conf(config, project):
+    for key, table in config.items():
+        if key != "defaults" and norm(key) == project:
+            break
+    else:
+        return None
+
+    defaults = config.get("defaults", {})
+    conf = {}
+    for mode in ("ro", "rw"):
+        paths = defaults.get(mode, []) + table.get(mode, [])
+        conf[mode] = [norm(p) for p in paths]
+    return conf
+
+
+def venv_bin_args(bin, real):
+    # Rebuild bin as it was before install: python is a symlink to the
+    # real interpreter again. Some Pythons can't find their stdlib when
+    # they are a copy.
+    args = ["--tmpfs", bin]
+    for name in sorted(os.listdir(bin)):
+        path = os.path.join(bin, name)
+        if name == "python":
+            args += ["--symlink", real, path]
+        elif os.path.islink(path):
+            args += ["--symlink", os.readlink(path), path]
+        else:
+            args += ["--ro-bind", path, path]
+    args += ["--remount-ro", bin]
+    return args
+
+
+def bwrap_args(project, real, conf, home, cwd, pycache):
+    venv = os.path.join(project, ".venv")
+    args = ["--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc"]
+    for path in ("/bin", "/sbin", "/lib", "/lib64"):
+        if os.path.islink(path):
+            args += ["--symlink", os.readlink(path), path]
+        elif os.path.isdir(path):
+            args += ["--ro-bind", path, path]
+    resolve = "/run/systemd/resolve"
+    args += ["--ro-bind-try", resolve, resolve]
+    args += ["--unshare-pid", "--unshare-ipc", "--proc", "/proc"]
+    args += ["--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", home]
+
+    args += ["--bind", project, project]
+    args += ["--ro-bind", venv, venv]
+    args += venv_bin_args(os.path.join(venv, "bin"), real)
+    binds = [("--ro-bind", "/usr"), ("--bind", project)]
+    for flag, mode in (("--ro-bind", "ro"), ("--bind", "rw")):
+        for path in conf[mode]:
+            if os.path.exists(path):
+                args += [flag, os.path.realpath(path), path]
+                binds.append((flag, path))
+
+    if pycache:
+        os.makedirs(pycache + project, exist_ok=True)
+        for flag, path in binds:
+            args += [flag + "-try", pycache + path, pycache + path]
+
+    inside = cwd == project or cwd.startswith(project + "/")
+    args += ["--die-with-parent", "--chdir", cwd if inside else project]
+    args.append("--")
+    return args
+
+
+def check_venv(project):
+    # A symlink sits in the writable project: sandboxed code could
+    # point it somewhere else.
+    for path in (".venv", ".venv/bin"):
+        path = os.path.join(project, path)
+        if os.path.islink(path):
+            die(f"{path} is a symlink, not supported")
+
+
+def run(argv):
+    real, argv0, *rest = argv
+    argv0 = os.path.abspath(argv0)
+    project = os.path.dirname(os.path.dirname(os.path.dirname(argv0)))
+    check_venv(project)
+    conf = project_conf(load_config(), project)
+    if conf is None:
+        die(f"{project} is not listed in the config")
+
+    home = norm("~")
+    pycache = os.environ.get("PYTHONPYCACHEPREFIX")
+    args = bwrap_args(project, real, conf, home, os.getcwd(), pycache)
+    try:
+        os.execvp("bwrap", ["bwrap", *args, argv0, *rest])
+    except FileNotFoundError:
+        die("bwrap not found, install bubblewrap")
+
+
+def is_stub(path):
+    if os.path.islink(path) or not os.path.isfile(path):
+        return False
+    with open(path, errors="replace") as f:
+        return f.read(200).split("\n")[1:2] == [STUB_MARK]
+
+
+def check_layout(bin):
+    python = os.path.join(bin, "python")
+    if not os.path.islink(python) or not os.path.isabs(os.readlink(python)):
+        die(
+            f"unsupported venv layout: {python} is not a symlink to an"
+            " interpreter outside the venv"
+        )
+    for name in os.listdir(bin):
+        path = os.path.join(bin, name)
+        if not name.startswith("python") or name == "python":
+            continue
+        if not os.path.islink(path) or os.readlink(path) != "python":
+            die(f"unsupported venv layout: {path} is not a symlink to python")
+
+
+def install(project):
+    project = os.path.abspath(norm(project))
+    bin = os.path.join(project, ".venv", "bin")
+    python = os.path.join(bin, "python")
+    check_venv(project)
+    if is_stub(python):
+        print(f"venvcage: already installed in {project}")
+        return
+    conf = project_conf(load_config(), project)
+    if conf is None:
+        die(f"{project} is not listed in the config")
+    check_layout(bin)
+    real = os.path.realpath(python)
+    visible = ["/usr", *conf["ro"], *conf["rw"]]
+    if not any(real.startswith(path + "/") for path in visible):
+        die(
+            f"{real} won't be visible in the sandbox: add the directory of"
+            " that Python to ro in the config"
+        )
+
+    cmd = [
+        os.path.realpath(sys.executable),
+        "-I",
+        "-S",
+        os.path.abspath(__file__),
+        "--run",
+        real,
+    ]
+    stub = f'#!/bin/sh\n{STUB_MARK}\nexec {shlex.join(cmd)} "$0" "$@"\n'
+    os.unlink(python)
+    with open(python, "w") as f:
+        f.write(stub)
+    os.chmod(python, 0o755)
+    print(f"venvcage: installed in {project}")
+
+
+def parse_cli():
+    global PROJECT
+
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    cmd = sub.add_parser(
+        "install", help="put the launcher in <project>/.venv/bin/python"
+    )
+    cmd.add_argument("project")
+    args = parser.parse_args()
+    PROJECT = args.project
+
+
+def main():
+    if sys.argv[1:2] == ["--run"]:
+        run(sys.argv[2:])
+    parse_cli()
+    install(PROJECT)
+
+
+if __name__ == "__main__":
+    main()

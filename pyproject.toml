@@ -1,0 +1,21 @@
+[build-system]
+build-backend = "setuptools.build_meta"
+requires = ["setuptools>=77"]
+
+[project]
+name = "venvcage"
+version = "0.0.1"
+description = "Transparent filesystem sandboxing for Python virtual environments on Linux"
+readme = "README.md"
+requires-python = ">=3.11"
+
+[project.scripts]
+venvcage = "venvcage:main"
+
+[dependency-groups]
+test = [
+    "pytest",
+]
+
+[tool.setuptools]
+py-modules = ["venvcage"]

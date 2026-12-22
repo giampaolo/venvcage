@@ -1,0 +1,235 @@
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+import pytest
+
+import venvcage
+
+
+class TestConfig:
+    def test_project_conf(self):
+        config = {
+            "defaults": {"ro": ["/opt/tools"]},
+            "/p/proj/": {"rw": ["/data"]},
+            "/p/a/../other": {},
+        }
+        assert venvcage.project_conf(config, "/p/proj") == {
+            "ro": ["/opt/tools"],
+            "rw": ["/data"],
+        }
+        assert venvcage.project_conf(config, "/p/other") == {
+            "ro": ["/opt/tools"],
+            "rw": [],
+        }
+        assert venvcage.project_conf(config, "/p/nope") is None
+
+
+class TestBwrapArgs:
+    def setup_method(self):
+        self.tmp = tempfile.mkdtemp()
+        self.project = os.path.join(self.tmp, "proj")
+        self.extra = os.path.join(self.tmp, "extra")
+        bin = os.path.join(self.project, ".venv", "bin")
+        os.makedirs(bin)
+        os.makedirs(self.extra)
+        for name in ("python", "pytest"):
+            open(os.path.join(bin, name), "w").close()
+        os.symlink("python", os.path.join(bin, "python3"))
+
+    def teardown_method(self):
+        shutil.rmtree(self.tmp)
+
+    def pairs(self, args, flag):
+        return [
+            (args[i + 1], args[i + 2])
+            for i, a in enumerate(args)
+            if a == flag
+        ]
+
+    def test_binds(self):
+        p = self.project
+        pycache = os.path.join(self.tmp, "pyc")
+        conf = {"ro": [self.extra, "/nonexistent"], "rw": []}
+        args = venvcage.bwrap_args(
+            p, "/usr/bin/python3", conf, "/home/x", "/", pycache
+        )
+        ro = self.pairs(args, "--ro-bind")
+        rw = self.pairs(args, "--bind")
+        assert ("/usr", "/usr") in ro
+        bin = p + "/.venv/bin"
+        assert self.pairs(args, "--symlink")[-2:] == [
+            ("/usr/bin/python3", bin + "/python"),
+            ("python", bin + "/python3"),
+        ]
+        assert (bin + "/pytest", bin + "/pytest") in ro
+        assert args[args.index("--remount-ro") + 1] == bin
+        assert (self.extra, self.extra) in ro
+        assert ("/nonexistent", "/nonexistent") not in ro
+        assert rw == [(p, p)]
+        assert (p + "/.venv", p + "/.venv") in ro
+        assert ro.index((p + "/.venv", p + "/.venv")) < ro.index(
+            (bin + "/pytest", bin + "/pytest")
+        )
+        assert args.index("--bind") < args.index(p + "/.venv")
+        assert "/sys" not in args
+        assert "--unshare-ipc" in args
+        assert self.pairs(args, "--bind-try") == [(pycache + p, pycache + p)]
+        assert os.path.isdir(pycache + p)
+        assert args[args.index("--tmpfs") + 1] == "/tmp"
+        assert "/home/x" in args
+        assert args[args.index("--chdir") + 1] == p
+        assert args[-1] == "--"
+        assert args.index("--tmpfs") < args.index("--bind")
+
+
+def can_sandbox():
+    if shutil.which("bwrap") is None:
+        return False
+    cmd = ["bwrap", "--ro-bind", "/", "/", "--unshare-pid", "true"]
+    return subprocess.run(cmd, capture_output=True).returncode == 0
+
+
+@pytest.mark.skipif(not can_sandbox(), reason="bwrap can't run here")
+class TestSandbox:
+    def setup_method(self):
+        self.tmp = tempfile.mkdtemp()
+        self.home = os.path.join(self.tmp, "home")
+        self.project = os.path.join(self.home, "my proj")
+        os.makedirs(os.path.join(self.home, ".config"))
+        os.makedirs(self.project)
+        with open(os.path.join(self.home, "secret"), "w") as f:
+            f.write("x")
+        venv = os.path.join(self.project, ".venv")
+        # Not sys.executable: it may be a venv the sandbox can't see.
+        base = os.path.realpath(sys.executable)
+        subprocess.run(
+            [base, "-m", "venv", "--without-pip", venv], check=True
+        )
+        self.python = os.path.join(venv, "bin", "python")
+        self.stdlib_layout = os.path.join(self.tmp, "stdlib-bin")
+        shutil.copytree(
+            os.path.join(venv, "bin"), self.stdlib_layout, symlinks=True
+        )
+        # Same layout as a venv made by uv.
+        real = os.path.realpath(self.python)
+        for name in os.listdir(os.path.join(venv, "bin")):
+            if "thon" in name:
+                os.unlink(os.path.join(venv, "bin", name))
+        os.symlink(real, self.python)
+        os.symlink("python", self.python + "3")
+        self.env = dict(os.environ, HOME=self.home)
+        self.env.pop("XDG_CONFIG_HOME", None)
+        self.env.pop("PYTHONPYCACHEPREFIX", None)
+
+    def teardown_method(self):
+        shutil.rmtree(self.tmp)
+
+    def write_config(self, text):
+        # The interpreter running the tests may live outside /usr.
+        prefix = sys.base_prefix
+        ro = [prefix, os.path.realpath(prefix)]
+        defaults = f"[defaults]\nro = {ro}\n"
+        path = os.path.join(self.home, ".config", "venvcage.toml")
+        with open(path, "w") as f:
+            f.write(defaults + text)
+
+    def install(self):
+        return subprocess.run(
+            [sys.executable, venvcage.__file__, "install", self.project],
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
+
+    def py(self, code, exe=None, cwd=None):
+        return subprocess.run(
+            [exe or self.python, "-c", code],
+            env=self.env,
+            cwd=cwd or self.project,
+            capture_output=True,
+            text=True,
+        )
+
+    def test_isolation(self):
+        self.write_config(f'["{self.project}"]\n')
+        assert self.install().returncode == 0
+        code = (
+            "import os, sys\n"
+            f"print(os.path.exists({self.home + '/secret'!r}))\n"
+            "open('made-inside', 'w').close()\n"
+            "print(sys.prefix != sys.base_prefix)\n"
+            "print(os.getcwd())\n"
+            "sys.exit(3)\n"
+        )
+        ret = self.py(code, exe=self.python + "3", cwd="/")
+        assert ret.stdout.split("\n")[:3] == ["False", "True", self.project]
+        assert ret.returncode == 3
+        assert os.path.exists(os.path.join(self.project, "made-inside"))
+
+    def test_launcher_is_protected(self):
+        self.write_config(f'["{self.project}"]\n')
+        self.install()
+        code = (
+            "import os, sys\n"
+            "for fun, arg in ((os.unlink, sys.executable),\n"
+            "                 (os.mkdir, sys.prefix + '/x')):\n"
+            "    try:\n"
+            "        fun(arg)\n"
+            "    except OSError:\n"
+            "        print('refused')\n"
+        )
+        assert self.py(code).stdout.split() == ["refused", "refused"]
+        with open(self.python) as f:
+            assert f.read().split("\n")[1] == venvcage.STUB_MARK
+
+    def test_not_listed(self):
+        self.write_config("")
+        ret = self.install()
+        assert ret.returncode == 1
+        assert "venvcage:" in ret.stderr
+        assert os.path.islink(self.python)
+
+    def test_stdlib_layout_refused(self):
+        self.write_config(f'["{self.project}"]\n')
+        bin = os.path.dirname(self.python)
+        shutil.rmtree(bin)
+        shutil.copytree(self.stdlib_layout, bin, symlinks=True)
+        ret = self.install()
+        assert ret.returncode == 1
+        assert "layout" in ret.stderr
+        assert os.path.islink(self.python)
+
+    def test_interpreter_not_visible(self):
+        path = os.path.join(self.home, ".config", "venvcage.toml")
+        with open(path, "w") as f:
+            f.write(f'["{self.project}"]\n')
+        os.unlink(self.python)
+        os.symlink(os.path.join(self.home, "secret"), self.python)
+        ret = self.install()
+        assert ret.returncode == 1
+        assert "visible" in ret.stderr
+        assert os.path.islink(self.python)
+
+    def test_symlinked_venv_refused(self):
+        self.write_config(f'["{self.project}"]\n')
+        venv = os.path.dirname(os.path.dirname(self.python))
+        os.rename(venv, venv + ".real")
+        os.symlink(".venv.real", venv)
+        ret = self.install()
+        assert ret.returncode == 1
+        assert "symlink" in ret.stderr
+        assert os.path.islink(self.python)
+
+    def test_venv_swapped_for_symlink(self):
+        self.write_config(f'["{self.project}"]\n')
+        self.install()
+        venv = os.path.dirname(os.path.dirname(self.python))
+        os.rename(venv, venv + ".real")
+        os.symlink(".venv.real", venv)
+        ret = self.py("print('ran')")
+        assert ret.returncode == 1
+        assert ret.stdout == ""
+        assert "symlink" in ret.stderr

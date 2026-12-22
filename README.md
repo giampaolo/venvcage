@@ -1,0 +1,134 @@
+# venvcage
+
+Transparent filesystem sandboxing for Python virtual environments on Linux.
+
+A Python dependency runs as you. The day one of them turns malicious (a
+hijacked release, a typosquat) it can read your SSH and GPG keys, your browser
+cookies, your other repos. venvcage doesn't try to detect that. It runs the
+project's virtualenv inside a [bubblewrap] sandbox, where the code can only
+see the project directory.
+
+## How it works
+
+It replaces `.venv/bin/python` with a launcher. Every way of starting the
+venv's Python goes through that file, so all of these are sandboxed, with no
+command prefix and nothing to remember:
+
+    $ pytest
+    $ python -m foo
+    $ uv run pytest
+    $ source .venv/bin/activate && python
+    $ make test
+
+Inside the sandbox:
+
+| Path                      | Access      |
+| ------------------------- | ----------- |
+| the project directory     | read-write  |
+| its `.venv`               | read-only   |
+| `/usr`, `/etc`            | read-only   |
+| home                      | empty       |
+| `/tmp`                    | private     |
+| D-Bus, keyring, ssh-agent | not there   |
+| other processes           | not visible |
+| network                   | open        |
+
+`.venv` is read-only because uv hard-links the installed packages to its
+cache, which every other venv shares: a file changed in one venv would change
+in all of them.
+
+## Usage
+
+List the project in `~/.config/venvcage.toml`:
+
+```toml
+["~/src/myproject"]
+```
+
+Install the launcher into its venv:
+
+    $ venvcage install ~/src/myproject
+    venvcage: installed in /home/me/src/myproject
+
+That's it:
+
+    $ cd ~/src/myproject
+    $ python -c "open('/home/me/.ssh/id_rsa')"
+    FileNotFoundError: [Errno 2] No such file or directory: '/home/me/.ssh/id_rsa'
+
+To undo, recreate the venv (`uv venv`).
+
+## Exceptions
+
+A project that needs more than its own directory says so in the same file.
+`[defaults]` applies to every project:
+
+```toml
+[defaults]
+ro = ["~/.local/share/uv/python"]
+
+["~/src/myproject"]
+ro = ["~/src/otherproject"]
+rw = ["~/.cache/myproject"]
+```
+
+`ro` paths are read-only, `rw` paths read-write. A path that doesn't exist is
+skipped.
+
+The file lives outside every project, so sandboxed code can't see it and
+can't grant itself anything.
+
+If the venv's interpreter isn't under `/usr` (a Python installed by uv, pyenv
+and the like), its directory has to be listed, as above. `venvcage install`
+tells you when it's missing.
+
+## What it doesn't protect from
+
+- **The network is open.** Code in the sandbox can't read your keys, but it
+  can send out what it does see: the project's source, its `.env`, the tokens
+  in your environment variables.
+- **Project files that run later, outside.** A dependency can still edit the
+  `Makefile`, `setup.py` or a git hook, and those run unsandboxed the next
+  time you use them.
+- **Abstract sockets.** They belong to the network namespace, which is
+  shared, so the X server (Xwayland included) stays reachable.
+- **Installs.** `uv sync`, `uv pip install` and source builds run outside
+  the sandbox.
+- **A recreated venv.** `uv venv` puts the plain interpreter back, silently.
+  `uv sync`, `uv lock`, `uv pip install` and `uv run` don't.
+
+## Limitations
+
+- Linux only.
+- Only venvs laid out the way uv makes them (`bin/python` is a symlink to the
+  interpreter). A venv made by `python -m venv` is refused.
+- `pip install` from inside the venv fails, `.venv` is read-only. Install
+  with uv, which runs outside.
+- Python can't cache bytecode for the installed packages, unless
+  `PYTHONPYCACHEPREFIX` is set.
+- `.venv` must be a real directory, not a symlink.
+- No host processes and no `/sys` inside (list `/sys` in `ro` if needed).
+- It can't start from a program that is itself confined in a way that
+  forbids user namespaces (an editor under AppArmor, a container).
+
+## Requirements
+
+bubblewrap and Python 3.11+. No root.
+
+## Cost
+
+About 25 ms per command. A Python that starts another Python inside the
+sandbox doesn't pay it again.
+
+## Similar projects
+
+- [sandbox-venv]: the same idea in shell. It reads its options from a `.env`
+  file inside the project.
+- [drop], [senv], [hozo]: you enter a sandboxed shell or prefix the commands
+  (`drop run pytest`). They also cover installs.
+
+[bubblewrap]: https://github.com/containers/bubblewrap
+[drop]: https://github.com/wrr/drop
+[hozo]: https://pypi.org/project/hozo/
+[sandbox-venv]: https://github.com/sandbox-utils/sandbox-venv
+[senv]: https://pypi.org/project/h5i-senv/
