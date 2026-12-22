@@ -14,11 +14,13 @@ It replaces `.venv/bin/python` with a launcher. Every way of starting the
 venv's Python goes through that file, so all of these are sandboxed, with no
 command prefix and nothing to remember:
 
-    $ pytest
-    $ python -m foo
-    $ uv run pytest
-    $ source .venv/bin/activate && python
-    $ make test
+```console
+pytest
+python -m foo
+uv run pytest
+source .venv/bin/activate && python
+make test
+```
 
 Inside the sandbox:
 
@@ -42,40 +44,50 @@ in all of them.
 venvcage is not on PyPI yet. Install it from a checkout, as a tool:
 
 ```console
-$ git clone https://github.com/giampaolo/venvcage.git
-$ cd venvcage
-$ uv tool install --editable .
+git clone https://github.com/giampaolo/venvcage.git
+cd venvcage
+uv tool install --editable .
 ```
 
 ## Usage
 
-List the project in `~/.config/venvcage.toml`:
+Install the launcher into the project's venv:
+
+```console
+venvcage install ~/src/myproject
+venvcage: installed in /home/me/src/myproject
+```
+
+This also adds the project to `~/.config/venvcage.toml`, creating the file
+if it's missing:
 
 ```toml
 ["~/src/myproject"]
 ```
 
-Install the launcher into its venv:
-
-
-```console
-$ venvcage install ~/src/myproject
-venvcage: installed in /home/me/src/myproject
-```
-
 That's it:
 
 ```console
-$ cd ~/src/myproject
-$ python -c "open('/home/me/.ssh/id_rsa')"
+cd ~/src/myproject
+python -c "open('/home/me/.ssh/id_rsa')"
 FileNotFoundError: [Errno 2] No such file or directory: '/home/me/.ssh/id_rsa'
+```
+
+`venvcage list` shows the projects in that file, and whether their venv
+still has the launcher:
+
+```console
+venvcage list
+~/src/myproject     caged
+~/src/otherproject  NOT caged
+~/src/oldproject    missing
 ```
 
 To undo, recreate the venv (`uv venv`).
 
 ## Exceptions
 
-A project that needs more than its own directory says so in the same file.
+A project that needs more than its own directory says so in its table.
 `[defaults]` applies to every project:
 
 ```toml
@@ -131,7 +143,7 @@ tells you when it's missing.
 Python 3.11+ and [bubblewrap]. On Debian / Ubuntu:
 
 ```console
-$ sudo apt install bubblewrap
+sudo apt install bubblewrap
 ```
 
 ## Similar projects
