@@ -14,18 +14,24 @@ class TestConfig:
     def test_project_conf(self):
         config = {
             "defaults": {"ro": ["/opt/tools"], "confined_by": ["foo"]},
-            "/p/proj/": {"rw": ["/data"], "confined_by": ["bar"]},
+            "/p/proj/": {
+                "rw": ["/data"],
+                "confined_by": ["bar"],
+                "host_pids": True,
+            },
             "/p/a/../other": {},
         }
         assert venvcage.project_conf(config, "/p/proj") == {
             "ro": ["/opt/tools"],
             "rw": ["/data"],
             "confined_by": ["foo", "bar"],
+            "host_pids": True,
         }
         assert venvcage.project_conf(config, "/p/other") == {
             "ro": ["/opt/tools"],
             "rw": [],
             "confined_by": ["foo"],
+            "host_pids": False,
         }
         assert venvcage.project_conf(config, "/p/nope") is None
 
@@ -64,6 +70,18 @@ class TestBwrapArgs:
         return [
             (args[i + 1], args[i + 2]) for i, a in enumerate(args) if a == flag
         ]
+
+    def test_host_pids(self):
+        conf = {"ro": [], "rw": []}
+        args = venvcage.bwrap_args(
+            self.project, "/usr/bin/python3", conf, "/home/x", "/", None
+        )
+        assert "--unshare-pid" in args
+        conf["host_pids"] = True
+        args = venvcage.bwrap_args(
+            self.project, "/usr/bin/python3", conf, "/home/x", "/", None
+        )
+        assert "--unshare-pid" not in args
 
     def test_binds(self):
         p = self.project
@@ -362,7 +380,7 @@ class TestCompletion:
         script = os.path.join(
             self.tmp, "bash-completion", "completions", "venvcage"
         )
-        assert ret.stdout.strip() == f"venvcage: wrote {script}"
+        assert ret.stdout.strip() == f"wrote {script}"
         assert self.complete(script, "venvcage", "''") == [
             "install",
             "list",

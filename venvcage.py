@@ -113,6 +113,9 @@ def project_conf(config, project):
     conf["confined_by"] = defaults.get("confined_by", []) + table.get(
         "confined_by", []
     )
+    conf["host_pids"] = table.get(
+        "host_pids", defaults.get("host_pids", False)
+    )
     return conf
 
 
@@ -154,7 +157,9 @@ def bwrap_args(project, real, conf, home, cwd, pycache):
             args += ["--ro-bind", path, path]
     resolve = "/run/systemd/resolve"
     args += ["--ro-bind-try", resolve, resolve]
-    args += ["--unshare-pid", "--unshare-ipc", "--proc", "/proc"]
+    if not conf.get("host_pids"):
+        args.append("--unshare-pid")
+    args += ["--unshare-ipc", "--proc", "/proc"]
     args += ["--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", home]
 
     args += ["--bind", project, project]

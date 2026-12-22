@@ -116,6 +116,20 @@ If the venv's interpreter isn't under `/usr` (a Python installed by uv, pyenv
 and the like), its directory has to be listed, as above. `venvcage install`
 tells you when it's missing.
 
+### Host processes
+
+The sandbox has its own PID namespace: `/proc` is there, but it lists only
+the processes started inside. A project that has to see the others (a process
+monitor, say) can ask to share the host's:
+
+```toml
+["~/src/myproject"]
+host_pids = true
+```
+
+The code can then read the command line of every process and send signals to
+yours. It still can't read their memory, environment or files.
+
 ### Programs confined by AppArmor
 
 bubblewrap can't start from a program whose AppArmor profile forbids user
@@ -156,7 +170,8 @@ the project directory.
 - Python can't cache bytecode for the installed packages, unless
   `PYTHONPYCACHEPREFIX` is set.
 - `.venv` must be a real directory, not a symlink.
-- No host processes and no `/sys` inside (list `/sys` in `ro` if needed).
+- No host processes and no `/sys` inside, unless asked for (`host_pids`,
+  `/sys` in `ro`).
 - It can't start from a program that is itself confined in a way that
   forbids user namespaces (an editor under AppArmor, a container), unless the
   profile is listed in `confined_by`.
