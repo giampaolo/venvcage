@@ -1,16 +1,88 @@
 venvcage
 ========
 
-Transparent filesystem sandboxing for Python virtual environments on Linux.
+A transparent filesystem sandbox for Python virtual environments on Linux.
 
-A Python dependency runs as you. The day one of them turns malicious (a
-hijacked release, a typosquat) it can read your SSH and GPG keys, your browser
-cookies, your other repos. venvcage doesn't try to detect that. It runs the
-project's virtualenv inside a `bubblewrap`_ sandbox, where the code can only
-see the project directory.
+The problem
+-----------
+
+Most Python projects use dependencies. They run with the same permissions as
+your own code. The day one of them turns malicious (a hijacked release, a
+typosquat), it can read your SSH and GPG keys, your browser cookies, your other
+repos, and send them to a remote server. This is known as a software
+**supply chain attack**.
+
+venvcage mitigates this risk by running the project's virtualenv inside a
+`bubblewrap`_ sandbox,
+**restricting filesystem access to the project directory**.
+
+It is for developers who want to keep their local development workflow simple
+and gain filesystem isolation without resorting to Docker or virtual machines.
+
+How it works
+------------
+
+``venvcage install`` replaces ``.venv/bin/python`` with a launcher, which
+starts the real Python interpreter inside the sandbox.
+
+Take a project with a fresh venv, activated as usual. Its Python can read your
+SSH key, like any other program of yours:
+
+.. code-block:: console
+
+    $ cd ~/src/myproject
+    $ uv venv                    # create the venv
+    $ source .venv/bin/activate  # activate it
+    $ python -c "print(open('/home/me/.ssh/id_rsa').readline())"
+    -----BEGIN OPENSSH PRIVATE KEY-----
+
+Once the venv is caged, the file is not there anymore:
+
+.. code-block:: console
+
+    $ venvcage install .
+    installed in /home/me/src/myproject
+    $ python -c "print(open('/home/me/.ssh/id_rsa').readline())"
+    FileNotFoundError: [Errno 2] No such file or directory: '/home/me/.ssh/id_rsa'
+
+Any command that uses the venv's Python goes through that launcher, including
+scripts installed by dependencies. With the venv activated, all of these are
+automatically sandboxed, with no command prefix and nothing to remember:
+
+.. code-block:: bash
+
+    pytest
+    black .
+    python3 -m foo
+    uv run pytest
+
+What the caged venv can see
+---------------------------
+
+By default, the code inside the sandbox can access:
+
+- the project directory (read-write)
+- its ``.venv`` (read-only)
+- system directories such as ``/usr`` and ``/etc`` (read-only)
+- the network
+
+The rest of your home directory is hidden, ``/tmp`` is private, and the usual
+D-Bus, keyring and SSH agent sockets are not exposed. Other processes on the
+machine are not visible either.
+
+A project that needs more than that (another directory, ``/sys``) says so in a
+:doc:`config file <configuration>`, which lives outside every project.
+
+What it doesn't do
+------------------
+
+The network is open, so code in the sandbox can still send out what it sees:
+the project's source, its ``.env``, the tokens in your environment variables.
+Installs (``uv sync``, ``uv pip install``) run outside the sandbox. Only venvs
+made by uv are supported. The rest is in :doc:`security`.
 
 .. toctree::
-   :maxdepth: 2
+   :hidden:
 
    install
    usage
