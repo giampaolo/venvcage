@@ -52,9 +52,22 @@ html[data-theme="dark"] {
 
 /* --- layout */
 
-/* No left sidebar: keep the text at a reading width. */
+/* Narrow page: the text fills what the sidebars leave. */
+.bd-page-width {
+    max-width: 72rem;
+}
+
 .bd-main .bd-content .bd-article-container {
-    max-width: 46rem;
+    max-width: none;
+}
+
+.bd-sidebar-primary {
+    flex: 0 0 13rem;
+    width: 13rem;
+}
+
+.bd-header .navbar-header-items__end {
+    margin-left: auto;
 }
 
 /* --- typography */

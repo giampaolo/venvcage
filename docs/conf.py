@@ -62,13 +62,14 @@ exclude_patterns = ["_build"]
 
 html_theme = "pydata_sphinx_theme"
 html_title = PROJECT_NAME
+templates_path = ["_templates"]
 html_static_path = ["_static"]
 html_css_files = ["css/custom.css"]
 html_favicon = "_static/favicon.svg"
 html_show_sourcelink = False
 html_show_sphinx = False
-# Every page is top-level: the left sidebar would be empty.
-html_sidebars = {"**": []}
+# Every page is top-level: the theme's own sidebar would be empty.
+html_sidebars = {"**": ["sidebar-pages"]}
 html_theme_options = {
     "logo": {
         "text": PROJECT_NAME,
@@ -76,7 +77,7 @@ html_theme_options = {
         "image_dark": "_static/logo-dark.svg",
     },
     "github_url": GITHUB_URL,
-    "header_links_before_dropdown": 7,
+    "navbar_center": [],
     "article_header_start": [],
     "secondary_sidebar_items": ["page-toc"],
     "footer_start": ["copyright"],
