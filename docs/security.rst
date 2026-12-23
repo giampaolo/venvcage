@@ -1,6 +1,60 @@
 Security model
 ==============
 
-What venvcage protects from, and what it doesn't.
+What the sandbox sees
+---------------------
 
-To be written.
+.. list-table::
+   :header-rows: 1
+
+   * - Path
+     - Access
+   * - the project directory
+     - read-write
+   * - its ``.venv``
+     - read-only
+   * - ``/usr``, ``/etc``
+     - read-only
+   * - home
+     - empty
+   * - ``/tmp``
+     - private
+   * - D-Bus, keyring, ssh-agent
+     - not there
+   * - other processes
+     - not visible
+   * - network
+     - open
+
+What it doesn't protect from
+----------------------------
+
+- **The network is open.** Code in the sandbox can't read your keys, but it
+  can send out what it does see: the project's source, its ``.env``, the
+  tokens in your environment variables.
+- **Project files that run later, outside.** A dependency can still edit the
+  ``Makefile``, ``setup.py`` or a git hook, and those run unsandboxed the next
+  time you use them. See :doc:`recipes` for a way to cover the hooks.
+- **Abstract sockets.** They belong to the network namespace, which is
+  shared, so the X server (Xwayland included) stays reachable.
+- **Installs.** ``uv sync``, ``uv pip install`` and source builds run outside
+  the sandbox.
+- **A recreated venv.** ``uv venv`` puts the plain interpreter back, silently.
+  ``uv sync``, ``uv lock``, ``uv pip install`` and ``uv run`` don't.
+
+Limitations
+-----------
+
+- Linux only.
+- Only venvs laid out the way uv makes them (``bin/python`` is a symlink to
+  the interpreter). A venv made by ``python -m venv`` is refused.
+- ``pip install`` from inside the venv fails, ``.venv`` is read-only. Install
+  with uv, which runs outside.
+- Python can't cache bytecode for the installed packages, unless
+  ``PYTHONPYCACHEPREFIX`` is set.
+- ``.venv`` must be a real directory, not a symlink.
+- No host processes and no ``/sys`` inside, unless asked for (``host_pids``,
+  ``/sys`` in ``ro``).
+- It can't start from a program that is itself confined in a way that
+  forbids user namespaces (an editor under AppArmor, a container), unless the
+  profile is listed in ``confined_by``.
