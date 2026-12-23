@@ -5,10 +5,10 @@ a stub. The stub runs this file with --run, which starts the real
 interpreter in a sandbox that sees only the project.
 """
 
+import configparser
 import os
 import shlex
 import sys
-import tomllib
 
 STUB_MARK = "# venvcage"
 
@@ -28,6 +28,9 @@ _venvcage() {
 complete -F _venvcage venvcage
 """
 
+CONFIG_LISTS = ("ro", "rw", "confined_by")
+CONFIG_BOOLS = ("host_pids",)
+
 COMMAND = None
 PROJECT = None
 INSTALL = False
@@ -44,22 +47,49 @@ def normpath(path):
 
 def config_path():
     base = os.environ.get("XDG_CONFIG_HOME") or normpath("~/.config")
-    return os.path.join(base, "venvcage.toml")
+    return os.path.join(base, "venvcage.conf")
 
 
 def load_config():
+    path = config_path()
+    parser = configparser.ConfigParser(
+        delimiters=("=",),
+        comment_prefixes=("#",),
+        interpolation=None,
+        # No section that applies to all the others, [defaults] is ours.
+        default_section="",
+    )
+    parser.optionxform = str
     try:
-        with open(config_path(), "rb") as f:
-            return tomllib.load(f)
+        with open(path) as f:
+            parser.read_file(f)
     except FileNotFoundError:
         return {}
+    except configparser.Error as err:
+        die(f"{path}: {err.message}")
+
+    config = {}
+    for name in parser.sections():
+        table = config[name] = {}
+        for key, value in parser[name].items():
+            if key in CONFIG_LISTS:
+                lines = [line.strip() for line in value.splitlines()]
+                table[key] = [line for line in lines if line]
+            elif key in CONFIG_BOOLS:
+                try:
+                    table[key] = parser[name].getboolean(key)
+                except ValueError:
+                    die(f"{path}: {key} in [{name}] must be true or false")
+            else:
+                die(f"{path}: unknown key {key!r} in [{name}]")
+    return config
 
 
 def tilde(path):
     home = normpath("~")
     if path.startswith(home + "/"):
         path = "~" + path[len(home) :]
-    return path.replace("\\", "\\\\").replace('"', '\\"')
+    return path
 
 
 def add_defaults():
@@ -82,7 +112,7 @@ def add_defaults():
         f.seek(0)
         f.truncate()
         sep = "\n" if text else ""
-        f.write(f'[defaults]\nro = ["{tilde(out.strip())}"]\n{sep}{text}')
+        f.write(f"[defaults]\nro = {tilde(out.strip())}\n{sep}{text}")
 
 
 def add_project(project):
@@ -94,7 +124,7 @@ def add_project(project):
         f.seek(0)
         f.truncate()
         sep = "\n\n" if text else ""
-        f.write(f'{text}{sep}["{tilde(project)}"]\n')
+        f.write(f"{text}{sep}[{tilde(project)}]\n")
 
 
 def project_conf(config, project):

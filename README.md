@@ -72,12 +72,12 @@ FileNotFoundError: [Errno 2] No such file or directory: '/home/me/.ssh/id_rsa'
 ```
 
 A project that needs more than its own directory says so in
-`~/.config/venvcage.toml`:
+`~/.config/venvcage.conf`:
 
-```toml
-["~/src/myproject"]
-ro = ["~/src/otherproject"]
-rw = ["~/.cache/myproject"]
+```ini
+[~/src/myproject]
+ro = ~/src/otherproject
+rw = ~/.cache/myproject
 ```
 
 ## What it doesn't protect from

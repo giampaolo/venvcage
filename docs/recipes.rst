@@ -8,10 +8,10 @@ If the venv's interpreter isn't under ``/usr`` (a Python installed by uv,
 pyenv and the like), its directory has to be listed. ``venvcage install``
 tells you when it's missing:
 
-.. code-block:: toml
+.. code-block:: ini
 
     [defaults]
-    ro = ["~/.local/share/uv/python"]
+    ro = ~/.local/share/uv/python
 
 Read-only parts of the project
 ------------------------------
@@ -20,10 +20,10 @@ Read-only parts of the project
 This keeps a dependency from planting a git hook that would run later,
 outside the sandbox:
 
-.. code-block:: toml
+.. code-block:: ini
 
-    ["~/src/myproject"]
-    ro = ["~/src/myproject/.git"]
+    [~/src/myproject]
+    ro = ~/src/myproject/.git
 
 It protects what's listed, not what doesn't exist yet. With a read-only
 ``Makefile`` a dependency can still create a ``GNUmakefile`` next to it, and
@@ -34,10 +34,10 @@ Shared /tmp
 
 ``/tmp`` is private. To share the real one:
 
-.. code-block:: toml
+.. code-block:: ini
 
-    ["~/src/myproject"]
-    rw = ["/tmp"]
+    [~/src/myproject]
+    rw = /tmp
 
 Hardware info
 -------------
@@ -45,7 +45,7 @@ Hardware info
 There is no ``/sys`` inside. A project that reads sensors, batteries or CPU
 topology needs it:
 
-.. code-block:: toml
+.. code-block:: ini
 
-    ["~/src/myproject"]
-    ro = ["/sys"]
+    [~/src/myproject]
+    ro = /sys

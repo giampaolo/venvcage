@@ -11,15 +11,15 @@ Install the launcher into the project's venv:
     venvcage install ~/src/myproject
     venvcage: installed in /home/me/src/myproject
 
-This also adds the project to ``~/.config/venvcage.toml``, creating the file
+This also adds the project to ``~/.config/venvcage.conf``, creating the file
 if it's missing:
 
-.. code-block:: toml
+.. code-block:: ini
 
     [defaults]
-    ro = ["~/.cache/uv"]
+    ro = ~/.cache/uv
 
-    ["~/src/myproject"]
+    [~/src/myproject]
 
 That's it:
 

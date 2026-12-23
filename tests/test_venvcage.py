@@ -3,7 +3,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 
 import pytest
 
@@ -35,20 +34,48 @@ class TestConfig:
         }
         assert venvcage.project_conf(config, "/p/nope") is None
 
-    def test_no_config_file(self):
+    def load(self, text=None):
         tmp = tempfile.mkdtemp()
         old = os.environ.get("XDG_CONFIG_HOME")
         os.environ["XDG_CONFIG_HOME"] = tmp
         try:
-            assert venvcage.load_config() == {}
-            venvcage.add_project("/p/proj")
-            assert venvcage.load_config() == {"/p/proj": {}}
+            if text is not None:
+                with open(venvcage.config_path(), "w") as f:
+                    f.write(text)
+            else:
+                assert venvcage.load_config() == {}
+                venvcage.add_project("/p/proj")
+            return venvcage.load_config()
         finally:
             shutil.rmtree(tmp)
             if old is None:
                 del os.environ["XDG_CONFIG_HOME"]
             else:
                 os.environ["XDG_CONFIG_HOME"] = old
+
+    def test_no_config_file(self):
+        assert self.load() == {"/p/proj": {}}
+
+    def test_load_config(self):
+        text = (
+            "[defaults]\n"
+            "ro = ~/.cache/uv\n"
+            "     /opt/my tools\n"
+            "\n"
+            "[~/src/proj]\n"
+            "host_pids = true\n"
+            "confined_by = my-editor\n"
+        )
+        assert self.load(text) == {
+            "defaults": {"ro": ["~/.cache/uv", "/opt/my tools"]},
+            "~/src/proj": {"host_pids": True, "confined_by": ["my-editor"]},
+        }
+
+    def test_bad_config(self):
+        bad = ("[p]\nfoo = 1\n", "[p]\nhost_pids = maybe\n", "ro = /x\n")
+        for text in bad:
+            with pytest.raises(SystemExit):
+                self.load(text)
 
 
 class TestBwrapArgs:
@@ -153,7 +180,7 @@ class TestSandbox:
                 os.unlink(os.path.join(venv, "bin", name))
         os.symlink(real, self.python)
         os.symlink("python", self.python + "3")
-        self.config = os.path.join(self.home, ".config", "venvcage.toml")
+        self.config = os.path.join(self.home, ".config", "venvcage.conf")
         self.env = dict(os.environ, HOME=self.home)
         self.env.pop("XDG_CONFIG_HOME", None)
         self.env.pop("PYTHONPYCACHEPREFIX", None)
@@ -165,7 +192,7 @@ class TestSandbox:
         # The interpreter running the tests may live outside /usr.
         prefix = sys.base_prefix
         ro = [prefix, os.path.realpath(prefix)]
-        defaults = f"[defaults]\nro = {ro}\n"
+        defaults = f"[defaults]\nro = {ro[0]}\n     {ro[1]}\n"
         with open(self.config, "w") as f:
             f.write(defaults + text)
 
@@ -189,7 +216,7 @@ class TestSandbox:
         )
 
     def test_isolation(self):
-        self.write_config(f'["{self.project}"]\n')
+        self.write_config(f"[{self.project}]\n")
         assert self.install().returncode == 0
         code = (
             "import os, sys\n"
@@ -205,7 +232,7 @@ class TestSandbox:
         assert os.path.exists(os.path.join(self.project, "made-inside"))
 
     def test_launcher_is_protected(self):
-        self.write_config(f'["{self.project}"]\n')
+        self.write_config(f"[{self.project}]\n")
         self.install()
         code = (
             "import os, sys\n"
@@ -226,16 +253,15 @@ class TestSandbox:
         assert self.install().returncode == 0
         with open(self.config) as f:
             lines = f.read().split("\n")
-        assert lines[-3:] == ["", '["~/my proj"]', ""]
-        assert lines.count('["~/my proj"]') == 1
+        assert lines[-3:] == ["", "[~/my proj]", ""]
+        assert lines.count("[~/my proj]") == 1
         assert self.py("print('ran')").stdout == "ran\n"
 
     def test_install_adds_defaults(self):
         assert self.install().returncode == 0
-        with open(self.config, "rb") as f:
-            config = tomllib.load(f)
-        assert config["defaults"] == {"ro": ["~/.cache/uv"]}
-        assert list(config) == ["defaults", "~/my proj"]
+        with open(self.config) as f:
+            text = f.read()
+        assert text == "[defaults]\nro = ~/.cache/uv\n\n[~/my proj]\n"
 
     def test_install_blank_config(self):
         with open(self.config, "w") as f:
@@ -243,19 +269,19 @@ class TestSandbox:
         assert self.install().returncode == 0
         with open(self.config) as f:
             text = f.read()
-        assert text == '[defaults]\nro = ["~/.cache/uv"]\n\n["~/my proj"]\n'
+        assert text == "[defaults]\nro = ~/.cache/uv\n\n[~/my proj]\n"
 
     def test_install_keeps_defaults(self):
         self.write_config("")
         assert self.install().returncode == 0
-        with open(self.config, "rb") as f:
-            assert "~/.cache/uv" not in tomllib.load(f)["defaults"]["ro"]
+        with open(self.config) as f:
+            assert "~/.cache/uv" not in f.read()
 
     def test_confined_by(self):
         profiles = venvcage.apparmor_profiles()
         if not profiles:
             pytest.skip("no AppArmor")
-        text = f'["{self.project}"]\nconfined_by = ["{profiles[0]}"]\n'
+        text = f"[{self.project}]\nconfined_by = {profiles[0]}\n"
         self.write_config(text)
         assert self.install().returncode == 0
         secret = os.path.join(self.home, "secret")
@@ -265,7 +291,7 @@ class TestSandbox:
         assert ret.stdout.split("\n")[:2] == [venv, "x"]
 
     def test_run_not_listed(self):
-        self.write_config(f'["{self.project}"]\n')
+        self.write_config(f"[{self.project}]\n")
         self.install()
         self.write_config("")
         ret = self.py("print('ran')")
@@ -276,7 +302,7 @@ class TestSandbox:
     def test_list(self):
         other = os.path.join(self.home, "other")
         os.makedirs(os.path.join(other, ".venv", "bin"))
-        self.write_config(f'["{self.project}"]\n["~/other"]\n["~/gone"]\n')
+        self.write_config(f"[{self.project}]\n[~/other]\n[~/gone]\n")
         self.install()
         ret = subprocess.run(
             [sys.executable, venvcage.__file__, "list"],
@@ -294,7 +320,7 @@ class TestSandbox:
         ]
 
     def test_stdlib_layout_refused(self):
-        self.write_config(f'["{self.project}"]\n')
+        self.write_config(f"[{self.project}]\n")
         bin = os.path.dirname(self.python)
         shutil.rmtree(bin)
         shutil.copytree(self.stdlib_layout, bin, symlinks=True)
@@ -305,7 +331,7 @@ class TestSandbox:
 
     def test_interpreter_not_visible(self):
         with open(self.config, "w") as f:
-            f.write(f'["{self.project}"]\n')
+            f.write(f"[{self.project}]\n")
         os.unlink(self.python)
         os.symlink(os.path.join(self.home, "secret"), self.python)
         ret = self.install()
@@ -314,7 +340,7 @@ class TestSandbox:
         assert os.path.islink(self.python)
 
     def test_symlinked_venv_refused(self):
-        self.write_config(f'["{self.project}"]\n')
+        self.write_config(f"[{self.project}]\n")
         venv = os.path.dirname(os.path.dirname(self.python))
         os.rename(venv, venv + ".real")
         os.symlink(".venv.real", venv)
@@ -324,7 +350,7 @@ class TestSandbox:
         assert os.path.islink(self.python)
 
     def test_venv_swapped_for_symlink(self):
-        self.write_config(f'["{self.project}"]\n')
+        self.write_config(f"[{self.project}]\n")
         self.install()
         venv = os.path.dirname(os.path.dirname(self.python))
         os.rename(venv, venv + ".real")
@@ -335,7 +361,7 @@ class TestSandbox:
         assert "symlink" in ret.stderr
 
     def test_install_again(self):
-        self.write_config(f'["{self.project}"]\n')
+        self.write_config(f"[{self.project}]\n")
         self.install()
         with open(self.python) as f:
             stub = f.read()

@@ -4,21 +4,21 @@ Configuration
 The file
 --------
 
-The configuration lives in ``~/.config/venvcage.toml``. Every sandboxed
-project has a table there, named after its directory.
+The configuration lives in ``~/.config/venvcage.conf``. Every sandboxed
+project has a section there, named after its directory.
 :doc:`venvcage install <usage>` adds it.
 
-A project that needs more than its own directory says so in its table.
+A project that needs more than its own directory says so in its section.
 ``[defaults]`` applies to every project:
 
-.. code-block:: toml
+.. code-block:: ini
 
     [defaults]
-    ro = ["~/.local/share/uv/python"]
+    ro = ~/.local/share/uv/python
 
-    ["~/src/myproject"]
-    ro = ["~/src/otherproject"]
-    rw = ["~/.cache/myproject"]
+    [~/src/myproject]
+    ro = ~/src/otherproject
+    rw = ~/.cache/myproject
 
 The file lives outside every project, so sandboxed code can't see it and
 can't grant itself anything.
@@ -27,7 +27,13 @@ can't grant itself anything.
 -----------------
 
 ``ro`` paths are read-only, ``rw`` paths read-write. A path that doesn't
-exist is skipped.
+exist is skipped. Several paths go one per line:
+
+.. code-block:: ini
+
+    [~/src/myproject]
+    ro = ~/src/otherproject
+         ~/src/another
 
 ``host_pids``
 -------------
@@ -36,9 +42,9 @@ The sandbox has its own PID namespace: ``/proc`` is there, but it lists only
 the processes started inside. A project that has to see the others (a process
 monitor, say) can ask to share the host's:
 
-.. code-block:: toml
+.. code-block:: ini
 
-    ["~/src/myproject"]
+    [~/src/myproject]
     host_pids = true
 
 The code can then read the command line of every process and send signals to
@@ -52,10 +58,10 @@ namespaces (an editor you confined yourself, for example). ``confined_by``
 lists the profiles under which venvcage skips the sandbox and starts the real
 interpreter, since the profile is already doing the job:
 
-.. code-block:: toml
+.. code-block:: ini
 
     [defaults]
-    confined_by = ["my-editor"]
+    confined_by = my-editor
 
 There the code sees what that profile lets it see, which is usually more than
 the project directory.
