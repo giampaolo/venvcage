@@ -40,8 +40,9 @@ What it doesn't protect from
   your environment variables. It also reaches what listens on ``127.0.0.1``: a
   database, a dev server.
 - **Project files that run later, outside.** A dependency can still edit the
-  ``Makefile``, ``setup.py`` or a git hook, and those run unsandboxed the next
-  time you use them. See :doc:`recipes` for a way to cover the hooks.
+  ``Makefile`` or ``setup.py``, and those run unsandboxed the next time you use
+  them. ``.git`` is read-only by default, which covers the git hooks. See
+  :doc:`recipes` for the rest.
 - **Installs.** ``uv sync``, ``uv pip install`` and source builds run outside
   the sandbox.
 - **Other programs in .venv/bin.** What the caged Python starts is in the

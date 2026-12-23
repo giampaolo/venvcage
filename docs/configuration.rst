@@ -10,6 +10,7 @@ every caged project and a ``[defaults]`` one:
     [defaults]
     ro = ~/.cache/uv
          ~/.local/share/uv/python
+         .git
 
     [~/src/myproject]
     ro = ~/src/otherproject

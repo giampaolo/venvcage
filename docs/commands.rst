@@ -17,6 +17,7 @@ project to ``~/.config/venvcage.conf``. The file is created if it's missing:
     [defaults]
     ro = ~/.cache/uv
          ~/.local/share/uv/python
+         .git
 
     [~/src/myproject]
 

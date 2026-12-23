@@ -27,6 +27,7 @@ for the project:
     [defaults]
     ro = ~/.cache/uv
          ~/.local/share/uv/python
+         .git
 
     [~/src/myproject]
 
@@ -60,6 +61,7 @@ Add its directory to ``~/.config/venvcage.conf``, then run
     [defaults]
     ro = ~/.cache/uv
          ~/.local/share/uv/python
+         .git
          ~/.pyenv/versions
 
 When something is missing

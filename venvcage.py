@@ -125,6 +125,8 @@ def add_defaults():
             # No uv, nothing to show.
             return
         paths.append(tilde(out.strip()))
+    # Git hooks run outside the sandbox.
+    paths.append(".git")
 
     path = config_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)

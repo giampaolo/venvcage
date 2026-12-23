@@ -10,7 +10,9 @@ import pytest
 
 import venvcage
 
-DEFAULTS = "[defaults]\nro = ~/.cache/uv\n     ~/.local/share/uv/python\n"
+DEFAULTS = (
+    "[defaults]\nro = ~/.cache/uv\n     ~/.local/share/uv/python\n     .git\n"
+)
 
 
 class TestConfig:
