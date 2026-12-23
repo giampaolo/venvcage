@@ -24,17 +24,6 @@ for the project:
 
 .. code-block:: ini
 
-    [defaults]
-    ro = ~/.cache/uv
-         ~/.local/share/uv/python
-         .git
-    drop_env = *TOKEN*
-               *SECRET*
-               *PASSWORD*
-               *PASSWD*
-               *CREDENTIAL*
-               *KEY*
-
     [~/src/myproject]
 
 There is nothing else to do. From now on the venv's Python starts in the
@@ -50,9 +39,9 @@ sandbox, where your home directory is nearly empty. E.g.:
 A Python which is not under /usr
 --------------------------------
 
-The interpreters downloaded by uv are covered by the defaults above. A venv
-built on any other interpreter outside ``/usr`` (pyenv, a build of your own) is
-refused, because that interpreter would not exist inside the sandbox:
+The interpreters downloaded by uv are visible in the sandbox. A venv built on
+any other interpreter outside ``/usr`` (pyenv, a build of your own) is refused,
+because that interpreter would not exist inside the sandbox:
 
 .. code-block:: console
 
@@ -65,10 +54,7 @@ Add its directory to ``~/.config/venvcage.conf``, then run
 .. code-block:: ini
 
     [defaults]
-    ro = ~/.cache/uv
-         ~/.local/share/uv/python
-         .git
-         ~/.pyenv/versions
+    ro = ~/.pyenv/versions
 
 When something is missing
 -------------------------

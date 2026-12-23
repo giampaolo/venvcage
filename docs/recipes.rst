@@ -15,19 +15,15 @@ own directory, which has to be listed or the import fails:
 Read-only parts of the project
 ------------------------------
 
-``ro`` also works on paths inside the project, relative to it. The defaults
-written by ``venvcage install`` do this for ``.git``, which keeps a dependency
-from planting a git hook that would run later outside the sandbox. Other files
-which run later can be added the same way:
+``ro`` also works on paths inside the project, relative to it. venvcage does
+this by itself for ``.git``, which keeps a dependency from planting a git hook
+that would run later outside the sandbox. Other files which run later can be
+added the same way:
 
 .. code-block:: ini
 
     [~/src/myproject]
     ro = Makefile
-
-A program in the venv which writes to the repository (a test which commits,
-say) fails with a read-only ``.git``. Remove it from ``[defaults]`` if you need
-that.
 
 It protects what's listed, not what doesn't exist yet. With a read-only
 ``Makefile`` a dependency can still create a ``GNUmakefile`` next to it, and

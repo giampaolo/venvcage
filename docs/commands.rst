@@ -14,17 +14,6 @@ project to ``~/.config/venvcage.conf``. The file is created if it's missing:
 
 .. code-block:: ini
 
-    [defaults]
-    ro = ~/.cache/uv
-         ~/.local/share/uv/python
-         .git
-    drop_env = *TOKEN*
-               *SECRET*
-               *PASSWORD*
-               *PASSWD*
-               *CREDENTIAL*
-               *KEY*
-
     [~/src/myproject]
 
 It can be run again on a project which is caged already, in which case it

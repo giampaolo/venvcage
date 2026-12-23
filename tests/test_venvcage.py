@@ -10,12 +10,6 @@ import pytest
 
 import venvcage
 
-DEFAULTS = (
-    "[defaults]\nro = ~/.cache/uv\n     ~/.local/share/uv/python\n     .git\n"
-    "drop_env = *TOKEN*\n           *SECRET*\n           *PASSWORD*\n"
-    "           *PASSWD*\n           *CREDENTIAL*\n           *KEY*\n"
-)
-
 
 class TestConfig:
     def test_project_conf(self):
@@ -28,19 +22,22 @@ class TestConfig:
             },
             "/p/a/../other": {},
         }
+        home = os.path.expanduser("~")
+        uv = [home + "/.cache/uv", home + "/.local/share/uv/python"]
+        drop = list(venvcage.DEFAULT_DROP_ENV)
         assert venvcage.project_conf(config, "/p/proj") == {
-            "ro": ["/opt/tools"],
+            "ro": [*uv, "/p/proj/.git", "/opt/tools"],
             "rw": ["/data"],
             "confined_by": ["foo", "bar"],
-            "drop_env": [],
+            "drop_env": drop,
             "keep_env": [],
             "host_pids": True,
         }
         assert venvcage.project_conf(config, "/p/other") == {
-            "ro": ["/opt/tools"],
+            "ro": [*uv, "/p/other/.git", "/opt/tools"],
             "rw": [],
             "confined_by": ["foo"],
-            "drop_env": [],
+            "drop_env": drop,
             "keep_env": [],
             "host_pids": False,
         }
@@ -310,6 +307,16 @@ class TestSandbox:
         )
         assert self.py(code).stdout == "[None, None, 'y', 'z']\n"
 
+    def test_builtin_defaults(self):
+        os.mkdir(os.path.join(self.project, ".git"))
+        self.env["MY_TOKEN"] = "x"
+        self.write_config(f"[{self.project}]\n")
+        assert self.install().returncode == 0
+        ret = self.py("open('.git/f', 'w')")
+        assert "Read-only file system" in ret.stderr
+        code = "import os; print(os.environ.get('MY_TOKEN'))"
+        assert self.py(code).stdout == "None\n"
+
     def test_writable_launcher_refused(self):
         repo = os.path.dirname(os.path.abspath(venvcage.__file__))
         self.write_config(f"[{self.project}]\n")
@@ -355,7 +362,7 @@ class TestSandbox:
         assert self.install().returncode == 0
         with open(self.config) as f:
             text = f.read()
-        assert text == DEFAULTS + "\n[~/my proj]\n"
+        assert text == "[~/my proj]\n"
 
     def test_install_blank_config(self):
         with open(self.config, "w") as f:
@@ -363,10 +370,10 @@ class TestSandbox:
         assert self.install().returncode == 0
         with open(self.config) as f:
             text = f.read()
-        assert text == DEFAULTS + "\n[~/my proj]\n"
+        assert text == "[~/my proj]\n"
 
     def test_install_uv_python(self):
-        # A Python downloaded by uv: visible with the defaults alone.
+        # A Python downloaded by uv: visible with no config.
         bin = os.path.join(self.home, ".local/share/uv/python/cpython/bin")
         os.makedirs(bin)
         real = os.path.join(bin, "python3")
@@ -377,7 +384,7 @@ class TestSandbox:
         ret = self.install()
         assert ret.stderr == ""
         with open(self.config) as f:
-            assert f.read() == DEFAULTS + "\n[~/my proj]\n"
+            assert f.read() == "[~/my proj]\n"
 
     def test_install_keeps_defaults(self):
         self.write_config("")

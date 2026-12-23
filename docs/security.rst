@@ -5,13 +5,12 @@ What a caged venv can see
 -------------------------
 
 - the project directory, read-write
-- its ``.venv``, read-only
+- its ``.venv`` and ``.git``, read-only
 - ``/usr`` and ``/etc``, read-only
-- the paths listed in the :doc:`config file <configuration>`. By default the uv
-  cache and the interpreters downloaded by uv, read-only
-- your environment variables, except the ones matched by ``drop_env`` in the
-  config. By default those with ``TOKEN``, ``SECRET``, ``PASSWORD``,
-  ``CREDENTIAL`` or ``KEY`` in the name
+- the uv cache and the interpreters downloaded by uv, read-only
+- the paths listed in the :doc:`config file <configuration>`
+- your environment variables, except those with ``TOKEN``, ``SECRET``,
+  ``PASSWORD``, ``CREDENTIAL`` or ``KEY`` in the name
 - the network
 
 The rest is not there. The home directory and ``/tmp`` are empty ones, ``/dev``

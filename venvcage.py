@@ -31,7 +31,9 @@ complete -F _venvcage venvcage
 
 CONFIG_LISTS = ("ro", "rw", "confined_by", "drop_env", "keep_env")
 CONFIG_BOOLS = ("host_pids",)
-# What install writes as drop_env in a new config.
+# Applied to every project, before what the config says. The paths
+# are fixed: the environment can be set from files in the project.
+DEFAULT_RO = ("~/.cache/uv", "~/.local/share/uv/python", ".git")
 DEFAULT_DROP_ENV = (
     "*TOKEN*",
     "*SECRET*",
@@ -119,38 +121,6 @@ def tilde(path):
     return path
 
 
-def add_defaults():
-    # Not at the top: --run doesn't need it and it's slow to import.
-    import subprocess
-
-    # The uv cache, and the Pythons uv downloads.
-    paths = []
-    for what in ("cache", "python"):
-        try:
-            out = subprocess.run(
-                ["uv", what, "dir"], capture_output=True, text=True, check=True
-            ).stdout
-        except FileNotFoundError:
-            # No uv, nothing to show.
-            return
-        paths.append(tilde(out.strip()))
-    # Git hooks run outside the sandbox.
-    paths.append(".git")
-
-    path = config_path()
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "a+") as f:
-        f.seek(0)
-        text = f.read().lstrip()
-        f.seek(0)
-        f.truncate()
-        sep = "\n" if text else ""
-        ro = "\n     ".join(paths)
-        drop = "\n           ".join(DEFAULT_DROP_ENV)
-        defaults = f"[defaults]\nro = {ro}\ndrop_env = {drop}\n"
-        f.write(f"{defaults}{sep}{text}")
-
-
 def add_project(project):
     path = config_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -175,11 +145,14 @@ def project_conf(config, project):
     conf = {}
     for mode in ("ro", "rw"):
         paths = defaults.get(mode, []) + table.get(mode, [])
+        if mode == "ro":
+            paths = [*DEFAULT_RO, *paths]
         # A relative path is inside the project.
         paths = [os.path.join(project, os.path.expanduser(p)) for p in paths]
         conf[mode] = [normpath(p) for p in paths]
     for key in ("confined_by", "drop_env", "keep_env"):
         conf[key] = defaults.get(key, []) + table.get(key, [])
+    conf["drop_env"] = [*DEFAULT_DROP_ENV, *conf["drop_env"]]
     conf["host_pids"] = table.get(
         "host_pids", defaults.get("host_pids", False)
     )
@@ -376,9 +349,6 @@ def install(project):
     python = os.path.join(bin, "python")
     check_venv(project)
     config = load_config()
-    if "defaults" not in config:
-        add_defaults()
-        config = load_config()
     listed = project_conf(config, project) is not None
     if not listed:
         config[project] = {}

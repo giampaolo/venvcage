@@ -8,15 +8,7 @@ every caged project and a ``[defaults]`` one:
 .. code-block:: ini
 
     [defaults]
-    ro = ~/.cache/uv
-         ~/.local/share/uv/python
-         .git
-    drop_env = *TOKEN*
-               *SECRET*
-               *PASSWORD*
-               *PASSWD*
-               *CREDENTIAL*
-               *KEY*
+    ro = ~/.pyenv/versions
 
     [~/src/myproject]
     ro = ~/src/otherproject
@@ -31,6 +23,21 @@ The file lives outside every project, and it can't be in a ``rw`` path, so the
 code in the sandbox can't change it and grant itself anything. It is read every
 time Python starts, meaning a change applies to the next run, with no need to
 install again.
+
+Built-in defaults
+-----------------
+
+Some settings apply to every project without being in the file:
+
+- the uv cache (``~/.cache/uv``) and the interpreters downloaded by uv
+  (``~/.local/share/uv/python``) are visible, read-only
+- the project's ``.git`` is read-only, so that a dependency can't plant a git
+  hook
+- the environment variables which look like secrets are not passed on. See
+  ``drop_env`` below
+
+They are part of venvcage and not written in the file, so a new version can
+improve them for the projects which are caged already.
 
 Sections
 --------
@@ -103,20 +110,20 @@ yours. It still can't read their memory, environment or files.
 ``drop_env`` and ``keep_env``
 -----------------------------
 
-The environment is passed on to the sandbox as it is. ``drop_env`` lists the
-variables to leave out, by name, where ``*`` stands for anything and case
-doesn't matter. ``venvcage install`` writes a starting list in ``[defaults]``,
-which you can change or remove:
+``drop_env`` lists the environment variables which are not passed on to the
+sandbox, by name, where ``*`` stands for anything and case doesn't matter.
+These patterns are built in:
 
 .. code-block:: ini
 
-    [defaults]
     drop_env = *TOKEN*
                *SECRET*
                *PASSWORD*
                *PASSWD*
                *CREDENTIAL*
                *KEY*
+
+What you list in ``drop_env`` is added to them.
 
 A project which needs one of those variables lists it in ``keep_env``, by its
 full name:
