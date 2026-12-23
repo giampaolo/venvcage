@@ -5,8 +5,8 @@ The file
 --------
 
 The configuration lives in ``~/.config/venvcage.conf``. Every sandboxed project
-has a section there, named after its directory. :doc:`venvcage install <usage>`
-adds it.
+has a section there, named after its directory.
+:doc:`venvcage install <commands>` adds it.
 
 A project that needs more than its own directory says so in its section.
 ``[defaults]`` applies to every project:

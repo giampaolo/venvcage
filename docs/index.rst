@@ -86,7 +86,7 @@ made by uv are supported. The rest is in :doc:`security`.
 
    install
    getting-started
-   usage
+   commands
    configuration
    recipes
    security

@@ -92,7 +92,7 @@ made by uv are supported.
 In [docs/](docs/):
 
 - [Install](docs/install.rst)
-- [Usage](docs/usage.rst)
+- [Commands](docs/commands.rst)
 - [Configuration](docs/configuration.rst)
 - [Recipes](docs/recipes.rst)
 - [Security model](docs/security.rst)
