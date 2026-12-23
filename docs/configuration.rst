@@ -90,7 +90,8 @@ A relative path is taken from the project directory, so ``ro = .git`` in
 is skipped.
 
 When a path is inside another one each keeps its own mode, e.g. a ``ro``
-directory inside a ``rw`` one stays read-only.
+directory inside a ``rw`` one stays read-only. A path which you list as both
+``ro`` and ``rw`` is read-only.
 
 Some paths are refused, and Python doesn't start:
 
@@ -141,6 +142,8 @@ takes names and patterns the same way:
 
     [~/src/myproject]
     keep_env = GITHUB_TOKEN
+
+``keep_env`` always wins over ``drop_env``, wherever the two are listed.
 
 This goes by the name only. A password inside a variable called
 ``DATABASE_URL`` is passed on.

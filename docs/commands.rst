@@ -1,7 +1,7 @@
 Commands
 ========
 
-``venvcage install``
+``install``
 --------------------
 
 .. code-block:: console
@@ -22,7 +22,7 @@ writes the launcher again. This is needed after moving the venvcage checkout.
 The venv is left as it is if it can't be caged, e.g. because it was not created
 by uv, or because its interpreter would not be visible inside the sandbox.
 
-``venvcage uninstall``
+``uninstall``
 ----------------------
 
 .. code-block:: console
@@ -33,7 +33,7 @@ by uv, or because its interpreter would not be visible inside the sandbox.
 Puts the plain interpreter back. The project stays in the config file, so a
 later ``venvcage install`` finds its settings again.
 
-``venvcage list``
+``list``
 -----------------
 
 Shows the projects in the config file, and the state of their venv:
@@ -51,7 +51,7 @@ Shows the projects in the config file, and the state of their venv:
 anymore. ``broken`` means the launcher is there but can't be read: recreate the
 venv and install again.
 
-``venvcage completion``
+``completion``
 -----------------------
 
 ``venvcage completion bash`` prints the bash completion. With ``--install`` it
