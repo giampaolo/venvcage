@@ -1,27 +1,22 @@
 Recipes
 =======
 
-A Python that isn't under /usr
-------------------------------
+Editable dependencies
+---------------------
 
-If the venv's interpreter isn't under ``/usr`` (a Python installed by pyenv, a
-build of your own), its directory has to be listed. ``venvcage install`` tells
-you when it's missing. The Pythons downloaded by uv are in the defaults
-already:
+A package installed with ``uv pip install -e ~/src/otherproject`` stays in its
+own directory, which has to be listed or the import fails:
 
 .. code-block:: ini
 
-    [defaults]
-    ro = ~/.cache/uv
-         ~/.local/share/uv/python
-         ~/.pyenv/versions
+    [~/src/myproject]
+    ro = ~/src/otherproject
 
 Read-only parts of the project
 ------------------------------
 
-``ro`` also works on paths inside the project, which is otherwise writable.
-This keeps a dependency from planting a git hook that would run later, outside
-the sandbox:
+``ro`` also works on paths inside the project. This keeps a dependency from
+planting a git hook, which would run later outside the sandbox:
 
 .. code-block:: ini
 
@@ -32,27 +27,43 @@ It protects what's listed, not what doesn't exist yet. With a read-only
 ``Makefile`` a dependency can still create a ``GNUmakefile`` next to it, and
 ``make`` picks that one.
 
-A path listed here can't be a symlink or go through one. The code inside could
-point the symlink somewhere else, and the next start would mount that place.
-Python doesn't start in that case.
+Files in /tmp
+-------------
 
-Shared /tmp
------------
-
-``/tmp`` is private. To share the real one:
+``/tmp`` is private. To exchange files with another program, share one
+directory of the real one:
 
 .. code-block:: ini
 
     [~/src/myproject]
-    rw = /tmp
+    rw = /tmp/myproject
 
-Hardware info
--------------
+The directory has to exist already, or the line is skipped. ``rw = /tmp``
+shares all of it, including the sockets other programs keep there (X11, for
+one).
 
-There is no ``/sys`` inside. A project that reads sensors, batteries or CPU
-topology needs it:
+Hardware info and processes
+---------------------------
+
+There is no ``/sys`` inside, and ``/proc`` only lists the processes started in
+the sandbox. ``ro = /sys`` is for a project which reads sensors, ``host_pids``
+for one which monitors processes:
 
 .. code-block:: ini
 
     [~/src/myproject]
     ro = /sys
+    host_pids = true
+
+Bytecode cache
+--------------
+
+``.venv`` is read-only, so Python can't save new ``.pyc`` files there. A
+package installed after the venv was caged is compiled on every start, unless
+the ``.pyc`` files go somewhere else:
+
+.. code-block:: bash
+
+    export PYTHONPYCACHEPREFIX=~/.cache/pycache
+
+venvcage makes the project's part of that directory writable in the sandbox.
