@@ -21,13 +21,13 @@ What keeps it that way
 ----------------------
 
 - **.venv is read-only.** A package can't replace the launcher, or patch
-  another package. It also can't touch uv's cache, to which the installed files
-  are hard-linked, and which every other venv shares.
+  another package. It also can't touch uv's cache, which every other venv
+  shares, and to which the installed files may be hard-linked.
 - **The config file is out of reach.** It lives outside every project, and a
   ``rw`` path which contains it is refused. The same goes for ``venvcage.py``.
-- **Nothing is looked up in PATH.** The launcher holds the full path of
-  ``venvcage.py``, and ``bwrap`` is taken from ``/usr/bin``. A package which
-  ships an executable with one of those names changes nothing.
+- **The launcher looks nothing up in PATH.** It holds the full path of its
+  interpreter and of ``venvcage.py``, and ``bwrap`` is taken from ``/usr/bin``.
+  A package which ships an executable with one of those names changes nothing.
 - **It fails closed.** If the sandbox can't start, the config can't be parsed
   or the project is not listed in it, Python doesn't start. The one exception
   is ``confined_by``, which you opt into.
@@ -44,17 +44,23 @@ What it doesn't protect from
   time you use them. See :doc:`recipes` for a way to cover the hooks.
 - **Installs.** ``uv sync``, ``uv pip install`` and source builds run outside
   the sandbox.
-- **Other programs in .venv/bin.** Only Python is caged. A package can ship a
-  plain executable named ``git`` or ``make``, and with the venv activated that
-  is the one your shell runs, outside the sandbox.
+- **Other programs in .venv/bin.** What the caged Python starts is in the
+  sandbox too, but a package can ship a plain executable named ``git`` or
+  ``make``, and with the venv activated that is the one your shell runs,
+  outside the sandbox.
 - **A Python which is not the venv's.** With the venv not activated,
   ``python3`` in a caged project is the system one, and it runs outside the
   sandbox.
 - **A recreated venv.** ``uv venv`` puts the plain interpreter back, silently.
-  ``uv sync``, ``uv lock``, ``uv pip install`` and ``uv run`` don't.
-- **PATH or LD_LIBRARY_PATH pointing into the project.** The code can leave a
-  program or a library there, and it gets loaded outside the sandbox, by the
-  launcher too.
+  ``uv sync`` and ``uv run`` normally don't, but uv can recreate the venv when
+  its Python no longer matches what the project asks for. ``venvcage list``
+  shows it.
+- **PATH, LD_LIBRARY_PATH or LD_PRELOAD pointing into the project.** The code
+  can leave a program or a library there, and it gets loaded outside the
+  sandbox, by the launcher too.
+- **The terminal, on older kernels.** Before Linux 6.2, or with the
+  ``dev.tty.legacy_tiocsti`` sysctl set to 1, a program can type into the
+  terminal it was started from, and so run commands in your shell.
 - **Abstract sockets.** They belong to the network namespace, which is shared,
   so the X server (Xwayland included) stays reachable.
 
