@@ -25,6 +25,9 @@ added the same way:
     [~/src/myproject]
     ro = Makefile
 
+A program in the venv which writes to the repository (a test which commits,
+say) fails with a read-only ``.git``. ``rw = .git`` makes it writable again.
+
 It protects what's listed, not what doesn't exist yet. With a read-only
 ``Makefile`` a dependency can still create a ``GNUmakefile`` next to it, and
 ``make`` picks that one.

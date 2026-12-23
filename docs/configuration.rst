@@ -37,7 +37,16 @@ Some settings apply to every project without being in the file:
   ``drop_env`` below
 
 They are part of venvcage and not written in the file, so a new version can
-improve them for the projects which are caged already.
+improve them for the projects which are caged already. Two of them can be
+turned off, for one project or in ``[defaults]`` for all:
+
+.. code-block:: ini
+
+    [~/src/myproject]
+    # A writable .git.
+    rw = .git
+    # All the environment variables.
+    keep_env = *
 
 Sections
 --------
@@ -125,8 +134,8 @@ These patterns are built in:
 
 What you list in ``drop_env`` is added to them.
 
-A project which needs one of those variables lists it in ``keep_env``, by its
-full name:
+A project which needs one of those variables lists it in ``keep_env``, which
+takes names and patterns the same way:
 
 .. code-block:: ini
 

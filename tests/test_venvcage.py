@@ -317,6 +317,14 @@ class TestSandbox:
         code = "import os; print(os.environ.get('MY_TOKEN'))"
         assert self.py(code).stdout == "None\n"
 
+    def test_builtin_defaults_off(self):
+        os.mkdir(os.path.join(self.project, ".git"))
+        self.env["MY_TOKEN"] = "x"
+        self.write_config(f"[{self.project}]\nrw = .git\nkeep_env = my_*\n")
+        assert self.install().returncode == 0
+        code = "import os; open('.git/f', 'w'); print(os.environ['MY_TOKEN'])"
+        assert self.py(code).stdout == "x\n"
+
     def test_writable_launcher_refused(self):
         repo = os.path.dirname(os.path.abspath(venvcage.__file__))
         self.write_config(f"[{self.project}]\n")

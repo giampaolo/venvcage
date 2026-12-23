@@ -133,6 +133,12 @@ def add_project(project):
         f.write(f"{text}{sep}[{tilde(project)}]\n")
 
 
+def resolve_paths(project, paths):
+    # A relative path is inside the project.
+    paths = [os.path.join(project, os.path.expanduser(p)) for p in paths]
+    return [normpath(p) for p in paths]
+
+
 def project_conf(config, project):
     table = None
     for key in config:
@@ -145,11 +151,10 @@ def project_conf(config, project):
     conf = {}
     for mode in ("ro", "rw"):
         paths = defaults.get(mode, []) + table.get(mode, [])
-        if mode == "ro":
-            paths = [*DEFAULT_RO, *paths]
-        # A relative path is inside the project.
-        paths = [os.path.join(project, os.path.expanduser(p)) for p in paths]
-        conf[mode] = [normpath(p) for p in paths]
+        conf[mode] = resolve_paths(project, paths)
+    # Listing a built-in path as rw makes it writable.
+    builtin = resolve_paths(project, DEFAULT_RO)
+    conf["ro"] = [p for p in builtin if p not in conf["rw"]] + conf["ro"]
     for key in ("confined_by", "drop_env", "keep_env"):
         conf[key] = defaults.get(key, []) + table.get(key, [])
     conf["drop_env"] = [*DEFAULT_DROP_ENV, *conf["drop_env"]]
@@ -232,15 +237,16 @@ def bwrap_args(project, real, conf, home, cwd, pycache):
     return args
 
 
+def env_matches(name, patterns):
+    return any(
+        fnmatch.fnmatchcase(name.upper(), pat.upper()) for pat in patterns
+    )
+
+
 def filter_env(environ, drop, keep):
-    if not drop:
-        return dict(environ)
     env = {}
     for name, value in environ.items():
-        secret = any(
-            fnmatch.fnmatchcase(name.upper(), pat.upper()) for pat in drop
-        )
-        if not secret or name in keep:
+        if not env_matches(name, drop) or env_matches(name, keep):
             env[name] = value
     return env
 
