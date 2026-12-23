@@ -29,6 +29,10 @@ It protects what's listed, not what doesn't exist yet. With a read-only
 ``Makefile`` a dependency can still create a ``GNUmakefile`` next to it, and
 ``make`` picks that one.
 
+A path listed here can't be a symlink or go through one. The code inside could
+point the symlink somewhere else, and the next start would mount that place.
+Python doesn't start in that case.
+
 Shared /tmp
 -----------
 

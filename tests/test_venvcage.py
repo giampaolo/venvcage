@@ -392,6 +392,19 @@ class TestSandbox:
         assert ret.stdout == ""
         assert "ro" in ret.stderr
 
+    def test_bind_through_symlink_refused(self):
+        path = os.path.join(self.project, "later")
+        self.write_config(f"[{self.project}]\nro = {path}\n")
+        assert self.install().returncode == 0
+
+        # What sandboxed code could do. /dev/shm is empty inside.
+        os.symlink(os.path.relpath("/dev/shm", self.project), path)
+        with tempfile.NamedTemporaryFile(dir="/dev/shm") as f:
+            ret = self.py(f"import os; print(os.path.exists({f.name!r}))")
+        assert ret.returncode == 1
+        assert ret.stdout == ""
+        assert "symlink" in ret.stderr
+
     def test_stdlib_layout_refused(self):
         self.write_config(f"[{self.project}]\n")
         bin = os.path.dirname(self.python)

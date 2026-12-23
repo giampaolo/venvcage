@@ -255,6 +255,13 @@ def check_binds(project, conf):
             real = os.path.realpath(path)
             if os.path.commonpath([real, venv]) in {real, venv}:
                 die(f"{mode} = {path} in the config covers {venv}")
+            # Sandboxed code can make symlinks in the project.
+            inside = path.startswith(project + "/")
+            if (
+                inside
+                and real != os.path.realpath(project) + path[len(project) :]
+            ):
+                die(f"{mode} = {path} in the config goes through a symlink")
 
 
 def run(argv):
