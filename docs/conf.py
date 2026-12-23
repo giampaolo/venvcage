@@ -62,7 +62,14 @@ exclude_patterns = ["_build"]
 
 html_theme = "pydata_sphinx_theme"
 html_title = PROJECT_NAME
+html_static_path = ["_static"]
+html_favicon = "_static/favicon.svg"
 html_theme_options = {
+    "logo": {
+        "text": PROJECT_NAME,
+        "image_light": "_static/logo.svg",
+        "image_dark": "_static/logo-dark.svg",
+    },
     "github_url": GITHUB_URL,
     "show_prev_next": True,
     "navigation_with_keys": False,

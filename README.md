@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/_static/logo-dark.svg">
+    <img src="docs/_static/logo.svg" alt="venvcage" width="140">
+  </picture>
+</p>
+
 # venvcage
 
 Transparent filesystem sandboxing for Python virtual environments on Linux.
