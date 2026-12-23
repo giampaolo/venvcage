@@ -31,29 +31,29 @@ for the project:
     [~/src/myproject]
 
 There is nothing else to do. From now on the venv's Python starts in the
-sandbox, where your home directory is nearly empty:
+sandbox, where your home directory is nearly empty. E.g.:
 
 .. code-block:: console
 
     $ cd ~/src/myproject
     $ source .venv/bin/activate
     $ python -c "import os; print(sorted(os.listdir(os.path.expanduser('~'))))"
-    ['.cache', 'src']
+    ['.cache', '.local', 'src']
 
 A Python which is not under /usr
 --------------------------------
 
-The Pythons downloaded by uv are covered by the defaults above. A venv built on
-any other interpreter outside ``/usr`` (pyenv, a build of your own) is refused,
-because that interpreter would not exist inside the sandbox:
+The interpreters downloaded by uv are covered by the defaults above. A venv
+built on any other interpreter outside ``/usr`` (pyenv, a build of your own) is
+refused, because that interpreter would not exist inside the sandbox:
 
 .. code-block:: console
 
     $ venvcage install .
     venvcage: /home/me/.pyenv/versions/3.12.8/bin/python3.12 won't be visible in the sandbox: add the directory of that Python to ro in the config
 
-Add its directory to ``~/.config/venvcage.conf``, then run ``venvcage install``
-again:
+Add its directory to ``~/.config/venvcage.conf``, then run
+``venvcage install .`` again:
 
 .. code-block:: ini
 
@@ -65,8 +65,8 @@ again:
 When something is missing
 -------------------------
 
-A program which reads a file outside the project gets the same error it would
-get if the file didn't exist. E.g. there is no ``/sys`` inside:
+A program which reads a path the sandbox doesn't expose gets the same error it
+would get if the path didn't exist. E.g. there is no ``/sys`` inside:
 
 .. code-block:: console
 
@@ -100,7 +100,7 @@ When the venv is recreated
     $ venvcage list
     ~/src/myproject  NOT caged
 
-Run ``venvcage install`` again.
+Run ``venvcage install .`` again.
 
 Remove the cage
 ---------------
