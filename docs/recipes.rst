@@ -79,12 +79,15 @@ way and pass only the ones you name, drop everything and list those in
 Bytecode cache
 --------------
 
-``.venv`` is read-only, so Python can't save new ``.pyc`` files there. A
-package installed after the venv was caged is compiled on every start, unless
-the ``.pyc`` files go somewhere else:
+``.venv`` is read-only, so Python can't save ``.pyc`` files next to the
+installed packages. venvcage sends them to a directory of its own instead, one
+per project:
 
-.. code-block:: bash
+.. code-block:: none
 
-    export PYTHONPYCACHEPREFIX=~/.cache/pycache
+    ~/.cache/venvcage/pycache/home/me/src/myproject
 
-venvcage makes the project's part of that directory writable in the sandbox.
+It is safe to delete, and it is not removed when the project goes away.
+
+If ``PYTHONPYCACHEPREFIX`` is set already, that directory is used instead, and
+the project's part of it is made writable in the sandbox.

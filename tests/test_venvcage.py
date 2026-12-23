@@ -1,4 +1,5 @@
 import contextlib
+import glob
 import io
 import os
 import shutil
@@ -144,12 +145,12 @@ class TestBwrapArgs:
     def test_host_pids(self):
         conf = {"ro": [], "rw": []}
         args = venvcage.bwrap_args(
-            self.project, "/usr/bin/python3", conf, "/home/x", "/", None
+            self.project, "/usr/bin/python3", conf, self.tmp, "/", None
         )
         assert "--unshare-pid" in args
         conf["host_pids"] = True
         args = venvcage.bwrap_args(
-            self.project, "/usr/bin/python3", conf, "/home/x", "/", None
+            self.project, "/usr/bin/python3", conf, self.tmp, "/", None
         )
         assert "--unshare-pid" not in args
 
@@ -324,6 +325,20 @@ class TestSandbox:
         assert self.install().returncode == 0
         code = "import os; open('.git/f', 'w'); print(os.environ['MY_TOKEN'])"
         assert self.py(code).stdout == "x\n"
+
+    def test_own_pycache(self):
+        # .venv is read-only: the .pyc files go in a cache of ours.
+        venv = os.path.join(self.project, ".venv")
+        site = glob.glob(os.path.join(venv, "lib", "*", "site-packages"))[0]
+        with open(os.path.join(site, "somepkg.py"), "w") as f:
+            f.write("x = 1\n")
+        self.write_config(f"[{self.project}]\n")
+        assert self.install().returncode == 0
+
+        prefix = self.home + "/.cache/venvcage/pycache" + self.project
+        code = "import sys, somepkg; print(sys.pycache_prefix)"
+        assert self.py(code).stdout == prefix + "\n"
+        assert glob.glob(prefix + site + "/somepkg.*.pyc")
 
     def test_writable_launcher_refused(self):
         repo = os.path.dirname(os.path.abspath(venvcage.__file__))

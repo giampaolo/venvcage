@@ -230,6 +230,13 @@ def bwrap_args(project, real, conf, home, cwd, pycache):
         os.makedirs(pycache + project, exist_ok=True)
         for flag, path in binds:
             args += [flag + "-try", pycache + path, pycache + path]
+    else:
+        # .venv is read-only, Python can't save .pyc files there. Not
+        # shared: a project could plant them for another one.
+        pycache = home + "/.cache/venvcage/pycache" + project
+        os.makedirs(pycache, exist_ok=True)
+        args += ["--bind", pycache, pycache]
+        args += ["--setenv", "PYTHONPYCACHEPREFIX", pycache]
 
     inside = cwd == project or cwd.startswith(project + "/")
     args += ["--die-with-parent", "--chdir", cwd if inside else project]

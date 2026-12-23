@@ -8,6 +8,7 @@ What a caged venv can see
 - its ``.venv`` and ``.git``, read-only
 - ``/usr`` and ``/etc``, read-only
 - the uv cache and the interpreters downloaded by uv, read-only
+- its own bytecode cache, under ``~/.cache/venvcage``, read-write
 - the paths listed in the :doc:`config file <configuration>`
 - your environment variables, except those with ``TOKEN``, ``SECRET``,
   ``PASSWORD``, ``CREDENTIAL`` or ``KEY`` in the name
