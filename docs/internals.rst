@@ -5,7 +5,7 @@ venvcage replaces ``.venv/bin/python`` with a launcher. Every way of starting
 the venv's Python goes through that file, so all of these are sandboxed, with
 no command prefix and nothing to remember:
 
-.. code-block:: console
+.. code-block:: bash
 
     pytest
     python -m foo

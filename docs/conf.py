@@ -37,6 +37,9 @@ extensions = [
     "sphinx_copybutton",
 ]
 
+# Don't copy the prompt and the output.
+copybutton_exclude = ".linenos, .gp, .go"
+
 extlinks = {
     "gh": (GITHUB_URL + "/issues/%s", "#%s"),
 }

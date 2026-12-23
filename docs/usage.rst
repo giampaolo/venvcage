@@ -8,7 +8,7 @@ Install the launcher into the project's venv:
 
 .. code-block:: console
 
-    venvcage install ~/src/myproject
+    $ venvcage install ~/src/myproject
     installed in /home/me/src/myproject
 
 This also adds the project to ``~/.config/venvcage.conf``, creating the file if
@@ -25,8 +25,8 @@ That's it:
 
 .. code-block:: console
 
-    cd ~/src/myproject
-    python -c "open('/home/me/.ssh/id_rsa')"
+    $ cd ~/src/myproject
+    $ python -c "open('/home/me/.ssh/id_rsa')"
     FileNotFoundError: [Errno 2] No such file or directory: '/home/me/.ssh/id_rsa'
 
 Uninstall
@@ -34,7 +34,7 @@ Uninstall
 
 .. code-block:: console
 
-    venvcage uninstall ~/src/myproject
+    $ venvcage uninstall ~/src/myproject
     uninstalled from /home/me/src/myproject
 
 This puts the plain interpreter back. The project stays in the config file.
@@ -47,7 +47,7 @@ still has the launcher:
 
 .. code-block:: console
 
-    venvcage list
+    $ venvcage list
     ~/src/myproject     caged
     ~/src/otherproject  NOT caged
     ~/src/oldproject    missing
@@ -63,5 +63,5 @@ writes it where bash finds it on its own:
 
 .. code-block:: console
 
-    venvcage completion bash --install
+    $ venvcage completion bash --install
     wrote /home/me/.local/share/bash-completion/completions/venvcage

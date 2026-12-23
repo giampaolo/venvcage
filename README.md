@@ -21,7 +21,7 @@ It replaces `.venv/bin/python` with a launcher. Every way of starting the
 venv's Python goes through that file, so all of these are sandboxed, with no
 command prefix and nothing to remember:
 
-```console
+```bash
 pytest
 python -m foo
 uv run pytest
@@ -48,7 +48,7 @@ Linux only. It needs Python 3.11+ and [bubblewrap]
 (`sudo apt install bubblewrap`). venvcage is not on PyPI yet, install it from
 a checkout:
 
-```console
+```bash
 git clone https://github.com/giampaolo/venvcage.git
 cd venvcage
 make install
@@ -59,15 +59,15 @@ make install
 Install the launcher into the project's venv:
 
 ```console
-venvcage install ~/src/myproject
+$ venvcage install ~/src/myproject
 installed in /home/me/src/myproject
 ```
 
 That's it:
 
 ```console
-cd ~/src/myproject
-python -c "open('/home/me/.ssh/id_rsa')"
+$ cd ~/src/myproject
+$ python -c "open('/home/me/.ssh/id_rsa')"
 FileNotFoundError: [Errno 2] No such file or directory: '/home/me/.ssh/id_rsa'
 ```
 

@@ -119,3 +119,15 @@ code.literal {
     font-size: 1rem;
     font-weight: 500;
 }
+
+/* --- console blocks */
+
+/* Prompt and output dimmer than the command. */
+.highlight-console .highlight .gp,
+.highlight-console .highlight .go {
+    color: var(--pst-color-text-muted);
+}
+
+.highlight-console .highlight .gp {
+    user-select: none;
+}

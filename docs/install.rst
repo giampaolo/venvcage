@@ -6,7 +6,7 @@ Requirements
 
 Linux, Python 3.11+ and `bubblewrap`_. On Debian / Ubuntu:
 
-.. code-block:: console
+.. code-block:: bash
 
     sudo apt install bubblewrap
 
@@ -15,7 +15,7 @@ From a checkout
 
 venvcage is not on PyPI yet. Install it from a checkout, as a tool:
 
-.. code-block:: console
+.. code-block:: bash
 
     git clone https://github.com/giampaolo/venvcage.git
     cd venvcage
