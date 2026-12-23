@@ -85,6 +85,7 @@ made by uv are supported. The rest is in :doc:`security`.
    :hidden:
 
    install
+   getting-started
    usage
    configuration
    recipes
