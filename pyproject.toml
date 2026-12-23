@@ -14,7 +14,7 @@ venvcage = "venvcage:main"
 
 [dependency-groups]
 test = ["pytest", "pytest-instafail"]
-lint = ["black==26.12.0", "ruff==0.17.6", "toml-sort==0.26.0"]
+lint = ["black==26.12.0", "rstwrap", "ruff==0.17.6", "toml-sort==0.26.0"]
 dev = [
     { include-group = "docs" },
     { include-group = "lint" },
@@ -145,6 +145,9 @@ ignore = [
 
 [tool.ruff.lint.isort]
 force-single-line = true  # one import per line
+
+[tool.rstwrap]
+width = 79
 
 [tool.tomlsort]
 in_place = true

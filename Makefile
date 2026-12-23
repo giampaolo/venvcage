@@ -78,12 +78,16 @@ ruff:  ## Run ruff linter.
 black:  ## Run black formatter (check only).
 	@$(call _ls,'*.py') | xargs $(PYTHON) -m black --check --safe
 
+lint-rst:  ## Run linter for .rst files.
+	@$(call _ls,'*.rst') | xargs -r rstwrap --check
+
 lint-toml:  ## Run linter for pyproject.toml.
 	@$(call _ls,'*.toml') | xargs toml-sort --check
 
 lint-all:  ## Run all linters.
 	$(MAKE) black
 	$(MAKE) ruff
+	$(MAKE) lint-rst
 	$(MAKE) lint-toml
 
 # =====================================================================
@@ -96,12 +100,16 @@ fix-ruff:  ## Auto-fix ruff warnings.
 fix-black:  ## Auto-format with black.
 	@$(call _ls,'*.py') | xargs $(PYTHON) -m black
 
+fix-rst:  ## Re-wrap .rst files.
+	@$(call _ls,'*.rst') | xargs -r rstwrap
+
 fix-toml:  ## Fix pyproject.toml
 	@git ls-files '*.toml' | xargs toml-sort
 
 fix-all:  ## Run all fixers.
 	$(MAKE) fix-ruff
 	$(MAKE) fix-black
+	$(MAKE) fix-rst
 	$(MAKE) fix-toml
 
 # --- misc

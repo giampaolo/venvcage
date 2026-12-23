@@ -4,9 +4,9 @@ Recipes
 A Python that isn't under /usr
 ------------------------------
 
-If the venv's interpreter isn't under ``/usr`` (a Python installed by uv,
-pyenv and the like), its directory has to be listed. ``venvcage install``
-tells you when it's missing:
+If the venv's interpreter isn't under ``/usr`` (a Python installed by uv, pyenv
+and the like), its directory has to be listed. ``venvcage install`` tells you
+when it's missing:
 
 .. code-block:: ini
 
@@ -17,8 +17,8 @@ Read-only parts of the project
 ------------------------------
 
 ``ro`` also works on paths inside the project, which is otherwise writable.
-This keeps a dependency from planting a git hook that would run later,
-outside the sandbox:
+This keeps a dependency from planting a git hook that would run later, outside
+the sandbox:
 
 .. code-block:: ini
 

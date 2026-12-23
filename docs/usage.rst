@@ -11,8 +11,8 @@ Install the launcher into the project's venv:
     venvcage install ~/src/myproject
     installed in /home/me/src/myproject
 
-This also adds the project to ``~/.config/venvcage.conf``, creating the file
-if it's missing:
+This also adds the project to ``~/.config/venvcage.conf``, creating the file if
+it's missing:
 
 .. code-block:: ini
 
@@ -42,8 +42,8 @@ This puts the plain interpreter back. The project stays in the config file.
 List the projects
 -----------------
 
-``venvcage list`` shows the projects in the config file, and whether their
-venv still has the launcher:
+``venvcage list`` shows the projects in the config file, and whether their venv
+still has the launcher:
 
 .. code-block:: console
 
@@ -58,8 +58,8 @@ the launcher is there but can't be read: recreate the venv and install again.
 Shell completion
 ----------------
 
-``venvcage completion bash`` prints the bash completion. With ``--install``
-it writes it where bash finds it on its own:
+``venvcage completion bash`` prints the bash completion. With ``--install`` it
+writes it where bash finds it on its own:
 
 .. code-block:: console
 

@@ -4,9 +4,9 @@ Configuration
 The file
 --------
 
-The configuration lives in ``~/.config/venvcage.conf``. Every sandboxed
-project has a section there, named after its directory.
-:doc:`venvcage install <usage>` adds it.
+The configuration lives in ``~/.config/venvcage.conf``. Every sandboxed project
+has a section there, named after its directory. :doc:`venvcage install <usage>`
+adds it.
 
 A project that needs more than its own directory says so in its section.
 ``[defaults]`` applies to every project:
@@ -20,14 +20,14 @@ A project that needs more than its own directory says so in its section.
     ro = ~/src/otherproject
     rw = ~/.cache/myproject
 
-The file lives outside every project, so sandboxed code can't see it and
-can't grant itself anything.
+The file lives outside every project, so sandboxed code can't see it and can't
+grant itself anything.
 
 ``ro`` and ``rw``
 -----------------
 
-``ro`` paths are read-only, ``rw`` paths read-write. A path that doesn't
-exist is skipped. Several paths go one per line:
+``ro`` paths are read-only, ``rw`` paths read-write. A path that doesn't exist
+is skipped. Several paths go one per line:
 
 .. code-block:: ini
 
