@@ -226,11 +226,13 @@ def bwrap_args(project, real, conf, home, cwd, pycache):
     args += ["--ro-bind", venv, venv]
     args += venv_bin_args(os.path.join(venv, "bin"), real)
     binds = [("--ro-bind", "/usr"), ("--bind", project)]
-    for flag, mode in (("--ro-bind", "ro"), ("--bind", "rw")):
-        for path in conf[mode]:
-            if os.path.exists(path):
-                args += [flag, os.path.realpath(path), path]
-                binds.append((flag, path))
+    paths = [(path, "--bind") for path in conf["rw"]]
+    paths += [(path, "--ro-bind") for path in conf["ro"]]
+    # Parents first, or they'd cover the paths inside them.
+    for path, flag in sorted(paths, key=lambda item: item[0]):
+        if os.path.exists(path):
+            args += [flag, os.path.realpath(path), path]
+            binds.append((flag, path))
 
     if pycache:
         os.makedirs(pycache + project, exist_ok=True)

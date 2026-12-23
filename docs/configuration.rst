@@ -61,6 +61,9 @@ read-only, ``rw`` ones read-write. Several paths go one per line:
 A path has to be absolute, or start with ``~``. One which doesn't exist is
 skipped.
 
+When a path is inside another one each keeps its own mode, e.g. a ``ro``
+directory inside a ``rw`` one stays read-only.
+
 Some paths are refused, and Python doesn't start:
 
 - one which contains the project's ``.venv``, or is inside it

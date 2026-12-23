@@ -418,6 +418,26 @@ class TestSandbox:
         assert ret.stdout == ""
         assert "ro" in ret.stderr
 
+    def test_nested_binds(self):
+        # A path inside another keeps its own mode.
+        os.makedirs(os.path.join(self.home, "data/secret"))
+        os.makedirs(os.path.join(self.home, "docs/out"))
+        self.write_config(
+            f"[{self.project}]\n"
+            f"rw = {self.home}/data\n     {self.home}/docs/out\n"
+            f"ro = {self.home}/data/secret\n     {self.home}/docs\n"
+        )
+        assert self.install().returncode == 0
+
+        code = "open({!r} + '/f', 'w'); print('wrote')"
+        ret = self.py(code.format(self.home + "/data/secret"))
+        assert "Read-only file system" in ret.stderr
+        assert self.py(code.format(self.home + "/data")).stdout == "wrote\n"
+        ret = self.py(code.format(self.home + "/docs"))
+        assert "Read-only file system" in ret.stderr
+        ret = self.py(code.format(self.home + "/docs/out"))
+        assert ret.stdout == "wrote\n"
+
     def test_relative_bind_refused(self):
         self.write_config(f"[{self.project}]\nro = data\n")
         ret = self.install()
