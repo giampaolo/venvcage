@@ -277,11 +277,13 @@ def check_binds(project, conf):
 
 
 def check_launcher(project, conf):
-    # This file runs outside the sandbox, on every start.
-    launcher = os.path.realpath(__file__)
-    for path in (project, *conf["rw"]):
-        if launcher.startswith(os.path.realpath(path) + "/"):
-            die(f"{launcher} would be writable in the sandbox")
+    # This file runs outside the sandbox, on every start. The config
+    # says what the sandbox can see.
+    for file in (__file__, config_path()):
+        file = os.path.realpath(file)
+        for path in (project, *conf["rw"]):
+            if file.startswith(os.path.realpath(path) + "/"):
+                die(f"{file} would be writable in the sandbox")
 
 
 def run(argv):

@@ -20,9 +20,10 @@ every caged project and a ``[defaults]`` one:
     ro = /sys
     host_pids = true
 
-The file lives outside every project, so the code in the sandbox can't see it
-and can't grant itself anything. It is read every time Python starts, meaning a
-change applies to the next run, with no need to install again.
+The file lives outside every project, and it can't be in a ``rw`` path, so the
+code in the sandbox can't change it and grant itself anything. It is read every
+time Python starts, meaning a change applies to the next run, with no need to
+install again.
 
 Sections
 --------
@@ -68,7 +69,7 @@ Some paths are refused, and Python doesn't start:
 
 - one which contains the project's ``.venv``, or is inside it
 - one inside the project which is a symlink, or goes through one
-- a ``rw`` one which contains ``venvcage.py`` itself
+- a ``rw`` one which contains ``venvcage.py`` itself, or this file
 
 ``ro`` also works on a path inside the project, which is otherwise writable.
 See :doc:`recipes`.

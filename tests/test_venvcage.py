@@ -286,6 +286,15 @@ class TestSandbox:
         assert ret.stdout == ""
         assert "venvcage.py would be writable" in ret.stderr
 
+    def test_writable_config_refused(self):
+        self.write_config(f"[{self.project}]\n")
+        assert self.install().returncode == 0
+        self.write_config(f"[{self.project}]\nrw = {self.home}/.config\n")
+        ret = self.py("print('ran')")
+        assert ret.returncode == 1
+        assert ret.stdout == ""
+        assert "venvcage.conf would be writable" in ret.stderr
+
     def test_bwrap_not_from_path(self):
         self.write_config("")
         assert self.install().returncode == 0
