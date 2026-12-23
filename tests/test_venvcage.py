@@ -10,6 +10,8 @@ import pytest
 
 import venvcage
 
+DEFAULTS = "[defaults]\nro = ~/.cache/uv\n     ~/.local/share/uv/python\n"
+
 
 class TestConfig:
     def test_project_conf(self):
@@ -310,7 +312,7 @@ class TestSandbox:
         assert self.install().returncode == 0
         with open(self.config) as f:
             text = f.read()
-        assert text == "[defaults]\nro = ~/.cache/uv\n\n[~/my proj]\n"
+        assert text == DEFAULTS + "\n[~/my proj]\n"
 
     def test_install_blank_config(self):
         with open(self.config, "w") as f:
@@ -318,7 +320,21 @@ class TestSandbox:
         assert self.install().returncode == 0
         with open(self.config) as f:
             text = f.read()
-        assert text == "[defaults]\nro = ~/.cache/uv\n\n[~/my proj]\n"
+        assert text == DEFAULTS + "\n[~/my proj]\n"
+
+    def test_install_uv_python(self):
+        # A Python downloaded by uv: visible with the defaults alone.
+        bin = os.path.join(self.home, ".local/share/uv/python/cpython/bin")
+        os.makedirs(bin)
+        real = os.path.join(bin, "python3")
+        shutil.copy(os.path.realpath(self.python), real)
+        os.unlink(self.python)
+        os.symlink(real, self.python)
+
+        ret = self.install()
+        assert ret.stderr == ""
+        with open(self.config) as f:
+            assert f.read() == DEFAULTS + "\n[~/my proj]\n"
 
     def test_install_keeps_defaults(self):
         self.write_config("")

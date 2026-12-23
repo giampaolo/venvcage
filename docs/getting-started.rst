@@ -26,6 +26,7 @@ for the project:
 
     [defaults]
     ro = ~/.cache/uv
+         ~/.local/share/uv/python
 
     [~/src/myproject]
 
@@ -39,26 +40,27 @@ sandbox, where your home directory is nearly empty:
     $ python -c "import os; print(sorted(os.listdir(os.path.expanduser('~'))))"
     ['.cache', 'src']
 
-If the Python was installed by uv
----------------------------------
+A Python which is not under /usr
+--------------------------------
 
-A venv whose interpreter is not under ``/usr`` (one downloaded by uv, pyenv and
-the like) is refused, because that interpreter would not exist inside the
-sandbox:
+The Pythons downloaded by uv are covered by the defaults above. A venv built on
+any other interpreter outside ``/usr`` (pyenv, a build of your own) is refused,
+because that interpreter would not exist inside the sandbox:
 
 .. code-block:: console
 
-    $ venvcage install ~/src/myproject
-    venvcage: /home/me/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/bin/python3.12 won't be visible in the sandbox: add the directory of that Python to ro in the config
+    $ venvcage install .
+    venvcage: /home/me/.pyenv/versions/3.12.8/bin/python3.12 won't be visible in the sandbox: add the directory of that Python to ro in the config
 
-Add its directory to ``~/.config/venvcage.conf`` (create the file if it's not
-there yet), then run ``venvcage install`` again:
+Add its directory to ``~/.config/venvcage.conf``, then run ``venvcage install``
+again:
 
 .. code-block:: ini
 
     [defaults]
     ro = ~/.cache/uv
          ~/.local/share/uv/python
+         ~/.pyenv/versions
 
 When something is missing
 -------------------------

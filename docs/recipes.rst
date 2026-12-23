@@ -4,14 +4,17 @@ Recipes
 A Python that isn't under /usr
 ------------------------------
 
-If the venv's interpreter isn't under ``/usr`` (a Python installed by uv, pyenv
-and the like), its directory has to be listed. ``venvcage install`` tells you
-when it's missing:
+If the venv's interpreter isn't under ``/usr`` (a Python installed by pyenv, a
+build of your own), its directory has to be listed. ``venvcage install`` tells
+you when it's missing. The Pythons downloaded by uv are in the defaults
+already:
 
 .. code-block:: ini
 
     [defaults]
-    ro = ~/.local/share/uv/python
+    ro = ~/.cache/uv
+         ~/.local/share/uv/python
+         ~/.pyenv/versions
 
 Read-only parts of the project
 ------------------------------

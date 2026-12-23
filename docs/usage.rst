@@ -18,6 +18,7 @@ it's missing:
 
     [defaults]
     ro = ~/.cache/uv
+         ~/.local/share/uv/python
 
     [~/src/myproject]
 

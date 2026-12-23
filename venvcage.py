@@ -114,13 +114,17 @@ def add_defaults():
     # Not at the top: --run doesn't need it and it's slow to import.
     import subprocess
 
-    try:
-        out = subprocess.run(
-            ["uv", "cache", "dir"], capture_output=True, text=True, check=True
-        ).stdout
-    except FileNotFoundError:
-        # No uv, no cache to show.
-        return
+    # The uv cache, and the Pythons uv downloads.
+    paths = []
+    for what in ("cache", "python"):
+        try:
+            out = subprocess.run(
+                ["uv", what, "dir"], capture_output=True, text=True, check=True
+            ).stdout
+        except FileNotFoundError:
+            # No uv, nothing to show.
+            return
+        paths.append(tilde(out.strip()))
 
     path = config_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -130,7 +134,8 @@ def add_defaults():
         f.seek(0)
         f.truncate()
         sep = "\n" if text else ""
-        f.write(f"[defaults]\nro = {tilde(out.strip())}\n{sep}{text}")
+        ro = "\n     ".join(paths)
+        f.write(f"[defaults]\nro = {ro}\n{sep}{text}")
 
 
 def add_project(project):
@@ -338,6 +343,9 @@ def install(project):
     python = os.path.join(bin, "python")
     check_venv(project)
     config = load_config()
+    if "defaults" not in config:
+        add_defaults()
+        config = load_config()
     listed = project_conf(config, project) is not None
     if not listed:
         config[project] = {}
@@ -368,8 +376,6 @@ def install(project):
         "--run",
         real,
     ]
-    if "defaults" not in config:
-        add_defaults()
     if not listed:
         add_project(project)
     stub = f'#!/bin/sh\n{STUB_MARK}\nexec {shlex.join(cmd)} "$0" "$@"\n'
