@@ -95,6 +95,16 @@ class TestConfig:
             assert stderr.getvalue().count("\n") == 1
 
 
+class TestAppArmor:
+    def test_parse_label(self):
+        parse = venvcage.parse_apparmor_label
+        assert parse("unconfined") == ["unconfined"]
+        assert parse("foo (enforce)") == ["foo"]
+        assert parse("foo//&bar (enforce)") == ["foo", "bar"]
+        assert parse("foo (complain)") == []
+        assert parse("foo//&bar (mixed)") == []
+
+
 class TestBwrapArgs:
     def setup_method(self):
         self.tmp = tempfile.mkdtemp()

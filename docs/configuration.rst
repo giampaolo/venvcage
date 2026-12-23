@@ -65,3 +65,6 @@ interpreter, since the profile is already doing the job:
 
 There the code sees what that profile lets it see, which is usually more than
 the project directory.
+
+A profile in complain mode doesn't count: it blocks nothing, so the sandbox is
+used as usual.

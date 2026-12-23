@@ -167,15 +167,22 @@ def project_conf(config, project):
     return conf
 
 
+def parse_apparmor_label(label):
+    # E.g. "foo (enforce)", or "foo//&bar (enforce)" when stacked.
+    names, _, mode = label.partition(" (")
+    if mode not in {"", "enforce)", "kill)"}:
+        # In complain mode the profile blocks nothing.
+        return []
+    return names.split("//&")
+
+
 def apparmor_profiles():
     try:
         with open("/proc/self/attr/apparmor/current") as f:
-            label = f.read().strip()
+            return parse_apparmor_label(f.read().strip())
     except FileNotFoundError:
         # No AppArmor.
         return []
-    # E.g. "foo (enforce)", or "foo//&bar (enforce)" when stacked.
-    return [name.split(" (")[0] for name in label.split("//&")]
 
 
 def venv_bin_args(bin, real):
