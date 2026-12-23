@@ -50,6 +50,22 @@ def config_path():
     return os.path.join(base, "venvcage.conf")
 
 
+def config_error(err):
+    if isinstance(err, configparser.MissingSectionHeaderError):
+        return f"line {err.lineno}: no [section] before it"
+    if isinstance(err, configparser.ParsingError):
+        lineno, line = err.errors[0]
+        return f"line {lineno}: can't parse {line.strip()!r}"
+    if isinstance(err, configparser.DuplicateSectionError):
+        return f"line {err.lineno}: [{err.section}] is there twice"
+    if isinstance(err, configparser.DuplicateOptionError):
+        return (
+            f"line {err.lineno}: {err.option} is there twice in"
+            f" [{err.section}]"
+        )
+    return err.message
+
+
 def load_config():
     path = config_path()
     parser = configparser.ConfigParser(
@@ -65,8 +81,10 @@ def load_config():
             parser.read_file(f)
     except FileNotFoundError:
         return {}
+    except OSError as err:
+        die(f"{path}: {err.strerror}")
     except configparser.Error as err:
-        die(f"{path}: {err.message}")
+        die(f"{path}: {config_error(err)}")
 
     config = {}
     for name in parser.sections():
@@ -222,6 +240,16 @@ def check_venv(project):
             die(f"{path} is a symlink, not supported")
 
 
+def check_binds(project, conf):
+    # A bind on top of .venv would hide the read-only one.
+    venv = os.path.realpath(os.path.join(project, ".venv"))
+    for mode in ("ro", "rw"):
+        for path in conf[mode]:
+            real = os.path.realpath(path)
+            if os.path.commonpath([real, venv]) in {real, venv}:
+                die(f"{mode} = {path} in the config covers {venv}")
+
+
 def run(argv):
     real, argv0, *rest = argv
     argv0 = os.path.abspath(argv0)
@@ -230,6 +258,7 @@ def run(argv):
     conf = project_conf(load_config(), project)
     if conf is None:
         die(f"{project} is not listed in the config")
+    check_binds(project, conf)
 
     confined_by = conf["confined_by"]
     if confined_by and set(confined_by) & set(apparmor_profiles()):
@@ -256,7 +285,8 @@ def stub_interpreter(path):
         args = shlex.split(lines[2])
         return args[args.index("--run") + 1]
     except (ValueError, IndexError):
-        die(f"can't read the interpreter from {path}, recreate the venv")
+        msg = f"can't read the interpreter from {path}"
+        raise ValueError(msg) from None
 
 
 def check_python(python):
@@ -286,8 +316,12 @@ def install(project):
     if not listed:
         config[project] = {}
     conf = project_conf(config, project)
+    check_binds(project, conf)
     # Installed already: write the stub again, this file may have moved.
-    real = stub_interpreter(python)
+    try:
+        real = stub_interpreter(python)
+    except ValueError as err:
+        die(f"{err}, recreate the venv")
     if real is None:
         check_python(python)
         real = os.path.realpath(python)
@@ -325,12 +359,14 @@ def list_projects():
     for key in keys:
         project = normpath(key)
         python = os.path.join(project, ".venv", "bin", "python")
+        try:
+            caged = stub_interpreter(python) is not None
+        except ValueError:
+            status = "broken"
+        else:
+            status = "caged" if caged else "NOT caged"
         if not os.path.isdir(project):
             status = "missing"
-        elif stub_interpreter(python):
-            status = "caged"
-        else:
-            status = "NOT caged"
         print(f"{key.ljust(width)}  {status}")
 
 

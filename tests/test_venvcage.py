@@ -1,3 +1,5 @@
+import contextlib
+import io
 import os
 import shutil
 import subprocess
@@ -76,6 +78,21 @@ class TestConfig:
         for text in bad:
             with pytest.raises(SystemExit):
                 self.load(text)
+
+    def test_bad_config_message(self):
+        bad = {
+            "ro = /x\n": "line 1: no [section] before it",
+            "[p]\nfoo\n": "line 2: can't parse 'foo'",
+            "[p]\n[p]\n": "line 2: [p] is there twice",
+            "[p]\nro = 1\nro = 2\n": "line 3: ro is there twice in [p]",
+        }
+        for text, msg in bad.items():
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                with pytest.raises(SystemExit):
+                    self.load(text)
+            assert stderr.getvalue().endswith(f"venvcage.conf: {msg}\n")
+            assert stderr.getvalue().count("\n") == 1
 
 
 class TestBwrapArgs:
@@ -318,6 +335,40 @@ class TestSandbox:
             ["~/other", "NOT caged"],
             ["~/gone", "missing"],
         ]
+
+    def test_list_broken_stub(self):
+        self.write_config(f"[{self.project}]\n")
+        self.install()
+        with open(self.python, "w") as f:
+            f.write(f"#!/bin/sh\n{venvcage.STUB_MARK}\nexec nothing\n")
+        ret = subprocess.run(
+            [sys.executable, venvcage.__file__, "list"],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert ret.returncode == 0
+        assert ret.stdout.split("  ", 1) == [self.project, "broken\n"]
+
+    def test_bind_over_venv_refused(self):
+        venv = os.path.dirname(os.path.dirname(self.python))
+        link = os.path.join(self.home, "link")
+        os.symlink(self.project, link)
+        for path in (self.project, self.home, venv + "/lib", link):
+            self.write_config(f"[{self.project}]\nrw = {path}\n")
+            ret = self.install()
+            assert ret.returncode == 1
+            assert "rw" in ret.stderr
+            assert os.path.islink(self.python)
+
+        self.write_config(f"[{self.project}]\n")
+        self.install()
+        self.write_config(f"[{self.project}]\nro = {self.home}\n")
+        ret = self.py("print('ran')")
+        assert ret.returncode == 1
+        assert ret.stdout == ""
+        assert "ro" in ret.stderr
 
     def test_stdlib_layout_refused(self):
         self.write_config(f"[{self.project}]\n")

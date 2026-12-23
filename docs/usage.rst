@@ -44,6 +44,9 @@ venv still has the launcher:
     ~/src/otherproject  NOT caged
     ~/src/oldproject    missing
 
+``NOT caged`` is what you get after the venv was recreated. ``broken`` means
+the launcher is there but can't be read: recreate the venv and install again.
+
 Shell completion
 ----------------
 
