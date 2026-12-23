@@ -264,6 +264,14 @@ def check_binds(project, conf):
                 die(f"{mode} = {path} in the config goes through a symlink")
 
 
+def check_launcher(project, conf):
+    # This file runs outside the sandbox, on every start.
+    launcher = os.path.realpath(__file__)
+    for path in (project, *conf["rw"]):
+        if launcher.startswith(os.path.realpath(path) + "/"):
+            die(f"{launcher} would be writable in the sandbox")
+
+
 def run(argv):
     real, argv0, *rest = argv
     argv0 = os.path.abspath(argv0)
@@ -273,6 +281,7 @@ def run(argv):
     if conf is None:
         die(f"{project} is not listed in the config")
     check_binds(project, conf)
+    check_launcher(project, conf)
 
     confined_by = conf["confined_by"]
     if confined_by and set(confined_by) & set(apparmor_profiles()):
@@ -332,6 +341,7 @@ def install(project):
         config[project] = {}
     conf = project_conf(config, project)
     check_binds(project, conf)
+    check_launcher(project, conf)
     # Installed already: write the stub again, this file may have moved.
     try:
         real = stub_interpreter(python)

@@ -53,6 +53,8 @@ Limitations
 - Python can't cache bytecode for the installed packages, unless
   ``PYTHONPYCACHEPREFIX`` is set.
 - ``.venv`` must be a real directory, not a symlink.
+- ``venvcage.py`` can't be inside a project it cages or inside a ``rw`` path,
+  since it runs outside the sandbox. This matters with an editable install.
 - No host processes and no ``/sys`` inside, unless asked for (``host_pids``,
   ``/sys`` in ``ro``).
 - It can't start from a program that is itself confined in a way that

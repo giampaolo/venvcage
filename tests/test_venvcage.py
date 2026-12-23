@@ -274,6 +274,16 @@ class TestSandbox:
         with open(self.python) as f:
             assert f.read().split("\n")[1] == venvcage.STUB_MARK
 
+    def test_writable_launcher_refused(self):
+        repo = os.path.dirname(os.path.abspath(venvcage.__file__))
+        self.write_config(f"[{self.project}]\n")
+        assert self.install().returncode == 0
+        self.write_config(f"[{self.project}]\nrw = {repo}\n")
+        ret = self.py("print('ran')")
+        assert ret.returncode == 1
+        assert ret.stdout == ""
+        assert "venvcage.py would be writable" in ret.stderr
+
     def test_bwrap_not_from_path(self):
         self.write_config("")
         assert self.install().returncode == 0
