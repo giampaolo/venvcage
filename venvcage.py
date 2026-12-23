@@ -268,10 +268,11 @@ def run(argv):
     home = normpath("~")
     pycache = os.environ.get("PYTHONPYCACHEPREFIX")
     args = bwrap_args(project, real, conf, home, os.getcwd(), pycache)
-    try:
-        os.execvp("bwrap", ["bwrap", *args, argv0, *rest])
-    except FileNotFoundError:
-        die("bwrap not found, install bubblewrap")
+    # Not from PATH: .venv/bin comes first there.
+    for bwrap in ("/usr/bin/bwrap", "/bin/bwrap"):
+        if os.path.exists(bwrap):
+            os.execv(bwrap, ["bwrap", *args, argv0, *rest])
+    die("bwrap not found, install bubblewrap")
 
 
 def stub_interpreter(path):

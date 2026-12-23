@@ -264,6 +264,18 @@ class TestSandbox:
         with open(self.python) as f:
             assert f.read().split("\n")[1] == venvcage.STUB_MARK
 
+    def test_bwrap_not_from_path(self):
+        self.write_config("")
+        assert self.install().returncode == 0
+        fake = os.path.join(self.tmp, "fake")
+        os.mkdir(fake)
+        with open(os.path.join(fake, "bwrap"), "w") as f:
+            f.write("#!/bin/sh\necho hijacked\n")
+        os.chmod(os.path.join(fake, "bwrap"), 0o755)
+        self.env["PATH"] = fake + os.pathsep + self.env["PATH"]
+
+        assert self.py("print('ran')").stdout == "ran\n"
+
     def test_install_adds_project(self):
         self.write_config("")
         assert self.install().returncode == 0
