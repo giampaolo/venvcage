@@ -27,18 +27,24 @@ install again.
 Built-in defaults
 -----------------
 
-Some settings apply to every project without being in the file:
+Every project starts from these settings, as if they were in the file:
 
-- the uv cache (``~/.cache/uv``) and the interpreters downloaded by uv
-  (``~/.local/share/uv/python``) are visible, read-only
-- the project's ``.git`` is read-only, so that a dependency can't plant a git
-  hook
-- the environment variables which look like secrets are not passed on. See
-  ``drop_env`` below
+.. code-block:: ini
 
-They are part of venvcage and not written in the file, so a new version can
-improve them for the projects which are caged already. Two of them can be
-turned off, for one project or in ``[defaults]`` for all:
+    [defaults]
+    ro = ~/.cache/uv
+         ~/.local/share/uv/python
+         .git
+    # Variables which look like secrets.
+    drop_env = *TOKEN*
+               *SECRET*
+               *PASSWORD*
+               *PASSWD*
+               *CREDENTIAL*
+               *KEY*
+
+They are part of venvcage, so a new version can improve them for the projects
+which are caged already. To turn one off:
 
 .. code-block:: ini
 
@@ -121,19 +127,8 @@ yours. It still can't read their memory, environment or files.
 -----------------------------
 
 ``drop_env`` lists the environment variables which are not passed on to the
-sandbox, by name, where ``*`` stands for anything and case doesn't matter.
-These patterns are built in:
-
-.. code-block:: ini
-
-    drop_env = *TOKEN*
-               *SECRET*
-               *PASSWORD*
-               *PASSWD*
-               *CREDENTIAL*
-               *KEY*
-
-What you list in ``drop_env`` is added to them.
+sandbox, by name, where ``*`` stands for anything and case doesn't matter. What
+you list is added to the built-in patterns above.
 
 A project which needs one of those variables lists it in ``keep_env``, which
 takes names and patterns the same way:
