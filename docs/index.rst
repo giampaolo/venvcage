@@ -90,7 +90,6 @@ made by uv are supported. The rest is in :doc:`security`.
    configuration
    recipes
    security
-   internals
    alternatives
 
 .. _bubblewrap: https://github.com/containers/bubblewrap

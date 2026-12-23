@@ -96,7 +96,6 @@ In [docs/](docs/):
 - [Configuration](docs/configuration.rst)
 - [Recipes](docs/recipes.rst)
 - [Security model](docs/security.rst)
-- [How it works](docs/internals.rst)
 - [Similar projects](docs/alternatives.rst)
 
 [bubblewrap]: https://github.com/containers/bubblewrap

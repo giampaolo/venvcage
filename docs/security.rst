@@ -1,30 +1,36 @@
-Security model
-==============
+Security
+========
 
-What the sandbox sees
----------------------
+What a caged venv can see
+-------------------------
 
-.. list-table::
-   :header-rows: 1
+- the project directory, read-write
+- its ``.venv``, read-only
+- ``/usr`` and ``/etc``, read-only
+- the paths listed in the :doc:`config file <configuration>`. By default the uv
+  cache and the interpreters downloaded by uv, read-only
+- your environment variables
+- the network
 
-   * - Path
-     - Access
-   * - the project directory
-     - read-write
-   * - its ``.venv``
-     - read-only
-   * - ``/usr``, ``/etc``
-     - read-only
-   * - home
-     - empty
-   * - ``/tmp``
-     - private
-   * - D-Bus, keyring, ssh-agent
-     - not there
-   * - other processes
-     - not visible
-   * - network
-     - open
+The rest is not there. The home directory and ``/tmp`` are empty ones, ``/dev``
+has the basic devices only, and ``/run`` holds nothing but the DNS resolver's
+files, hence no D-Bus, keyring or SSH agent socket. ``/proc`` lists only the
+processes started inside.
+
+What keeps it that way
+----------------------
+
+- **.venv is read-only.** A package can't replace the launcher, or patch
+  another package. It also can't touch uv's cache, to which the installed files
+  are hard-linked, and which every other venv shares.
+- **The config file is out of reach.** It lives outside every project, and a
+  ``rw`` path which contains it is refused. The same goes for ``venvcage.py``.
+- **Nothing is looked up in PATH.** The launcher holds the full path of
+  ``venvcage.py``, and ``bwrap`` is taken from ``/usr/bin``. A package which
+  ships an executable with one of those names changes nothing.
+- **It fails closed.** If the sandbox can't start, the config can't be parsed
+  or the project is not listed in it, Python doesn't start. The one exception
+  is ``confined_by``, which you opt into.
 
 What it doesn't protect from
 ----------------------------
@@ -36,18 +42,21 @@ What it doesn't protect from
 - **Project files that run later, outside.** A dependency can still edit the
   ``Makefile``, ``setup.py`` or a git hook, and those run unsandboxed the next
   time you use them. See :doc:`recipes` for a way to cover the hooks.
-- **Abstract sockets.** They belong to the network namespace, which is shared,
-  so the X server (Xwayland included) stays reachable.
 - **Installs.** ``uv sync``, ``uv pip install`` and source builds run outside
   the sandbox.
 - **Other programs in .venv/bin.** Only Python is caged. A package can ship a
   plain executable named ``git`` or ``make``, and with the venv activated that
   is the one your shell runs, outside the sandbox.
+- **A Python which is not the venv's.** With the venv not activated,
+  ``python3`` in a caged project is the system one, and it runs outside the
+  sandbox.
+- **A recreated venv.** ``uv venv`` puts the plain interpreter back, silently.
+  ``uv sync``, ``uv lock``, ``uv pip install`` and ``uv run`` don't.
 - **PATH or LD_LIBRARY_PATH pointing into the project.** The code can leave a
   program or a library there, and it gets loaded outside the sandbox, by the
   launcher too.
-- **A recreated venv.** ``uv venv`` puts the plain interpreter back, silently.
-  ``uv sync``, ``uv lock``, ``uv pip install`` and ``uv run`` don't.
+- **Abstract sockets.** They belong to the network namespace, which is shared,
+  so the X server (Xwayland included) stays reachable.
 
 Limitations
 -----------
@@ -57,13 +66,8 @@ Limitations
   interpreter). A venv made by ``python -m venv`` is refused.
 - ``pip install`` from inside the venv fails, ``.venv`` is read-only. Install
   with uv, which runs outside.
-- Python can't cache bytecode for the installed packages, unless
-  ``PYTHONPYCACHEPREFIX`` is set.
 - ``.venv`` must be a real directory, not a symlink.
-- ``venvcage.py`` can't be inside a project it cages or inside a ``rw`` path,
-  since it runs outside the sandbox. This matters with an editable install.
-- No host processes and no ``/sys`` inside, unless asked for (``host_pids``,
-  ``/sys`` in ``ro``).
+- ``venvcage.py`` can't be inside a project it cages.
 - It can't start from a program that is itself confined in a way that forbids
   user namespaces (an editor under AppArmor, a container), unless the profile
   is listed in ``confined_by``.
