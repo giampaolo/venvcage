@@ -402,6 +402,12 @@ class TestSandbox:
         assert ret.stdout == ""
         assert "ro" in ret.stderr
 
+    def test_relative_bind_refused(self):
+        self.write_config(f"[{self.project}]\nro = data\n")
+        ret = self.install()
+        assert ret.returncode == 1
+        assert "ro = data in the config is not an absolute path" in ret.stderr
+
     def test_bind_through_symlink_refused(self):
         path = os.path.join(self.project, "later")
         self.write_config(f"[{self.project}]\nro = {path}\n")

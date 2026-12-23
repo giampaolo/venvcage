@@ -252,6 +252,8 @@ def check_binds(project, conf):
     venv = os.path.realpath(os.path.join(project, ".venv"))
     for mode in ("ro", "rw"):
         for path in conf[mode]:
+            if not os.path.isabs(path):
+                die(f"{mode} = {path} in the config is not an absolute path")
             real = os.path.realpath(path)
             if os.path.commonpath([real, venv]) in {real, venv}:
                 die(f"{mode} = {path} in the config covers {venv}")
