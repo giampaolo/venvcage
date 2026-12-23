@@ -18,6 +18,12 @@ project to ``~/.config/venvcage.conf``. The file is created if it's missing:
     ro = ~/.cache/uv
          ~/.local/share/uv/python
          .git
+    drop_env = *TOKEN*
+               *SECRET*
+               *PASSWORD*
+               *PASSWD*
+               *CREDENTIAL*
+               *KEY*
 
     [~/src/myproject]
 

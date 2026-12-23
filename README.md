@@ -83,7 +83,7 @@ rw = ~/.cache/myproject
 ## What it doesn't protect from
 
 The network is open, so code in the sandbox can still send out what it sees:
-the project's source, its `.env`, the tokens in your environment variables.
+the project's source, its `.env`, most of your environment variables.
 Installs (`uv sync`, `uv pip install`) run outside the sandbox. Only venvs
 made by uv are supported.
 

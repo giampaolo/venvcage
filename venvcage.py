@@ -6,6 +6,7 @@ interpreter in a sandbox that sees only the project.
 """
 
 import configparser
+import fnmatch
 import os
 import shlex
 import sys
@@ -28,9 +29,17 @@ _venvcage() {
 complete -F _venvcage venvcage
 """
 
-CONFIG_LISTS = ("ro", "rw", "confined_by")
+CONFIG_LISTS = ("ro", "rw", "confined_by", "drop_env", "keep_env")
 CONFIG_BOOLS = ("host_pids",)
-
+# What install writes as drop_env in a new config.
+DEFAULT_DROP_ENV = (
+    "*TOKEN*",
+    "*SECRET*",
+    "*PASSWORD*",
+    "*PASSWD*",
+    "*CREDENTIAL*",
+    "*KEY*",
+)
 COMMAND = None
 PROJECT = None
 INSTALL = False
@@ -137,7 +146,9 @@ def add_defaults():
         f.truncate()
         sep = "\n" if text else ""
         ro = "\n     ".join(paths)
-        f.write(f"[defaults]\nro = {ro}\n{sep}{text}")
+        drop = "\n           ".join(DEFAULT_DROP_ENV)
+        defaults = f"[defaults]\nro = {ro}\ndrop_env = {drop}\n"
+        f.write(f"{defaults}{sep}{text}")
 
 
 def add_project(project):
@@ -167,9 +178,8 @@ def project_conf(config, project):
         # A relative path is inside the project.
         paths = [os.path.join(project, os.path.expanduser(p)) for p in paths]
         conf[mode] = [normpath(p) for p in paths]
-    conf["confined_by"] = defaults.get("confined_by", []) + table.get(
-        "confined_by", []
-    )
+    for key in ("confined_by", "drop_env", "keep_env"):
+        conf[key] = defaults.get(key, []) + table.get(key, [])
     conf["host_pids"] = table.get(
         "host_pids", defaults.get("host_pids", False)
     )
@@ -249,6 +259,19 @@ def bwrap_args(project, real, conf, home, cwd, pycache):
     return args
 
 
+def filter_env(environ, drop, keep):
+    if not drop:
+        return dict(environ)
+    env = {}
+    for name, value in environ.items():
+        secret = any(
+            fnmatch.fnmatchcase(name.upper(), pat.upper()) for pat in drop
+        )
+        if not secret or name in keep:
+            env[name] = value
+    return env
+
+
 def check_venv(project):
     if not os.path.isdir(os.path.join(project, ".venv")):
         die(f"no .venv in {project}")
@@ -299,18 +322,19 @@ def run(argv):
     check_binds(project, conf)
     check_launcher(project, conf)
 
+    env = filter_env(os.environ, conf["drop_env"], conf["keep_env"])
     confined_by = conf["confined_by"]
     if confined_by and set(confined_by) & set(apparmor_profiles()):
         # bwrap can't start under these profiles.
-        os.execv(real, [argv0, *rest])
+        os.execve(real, [argv0, *rest], env)
 
     home = normpath("~")
-    pycache = os.environ.get("PYTHONPYCACHEPREFIX")
+    pycache = env.get("PYTHONPYCACHEPREFIX")
     args = bwrap_args(project, real, conf, home, os.getcwd(), pycache)
     # Not from PATH: .venv/bin comes first there.
     for bwrap in ("/usr/bin/bwrap", "/bin/bwrap"):
         if os.path.exists(bwrap):
-            os.execv(bwrap, ["bwrap", *args, argv0, *rest])
+            os.execve(bwrap, ["bwrap", *args, argv0, *rest], env)
     die("bwrap not found, install bubblewrap")
 
 

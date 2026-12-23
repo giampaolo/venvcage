@@ -9,7 +9,9 @@ What a caged venv can see
 - ``/usr`` and ``/etc``, read-only
 - the paths listed in the :doc:`config file <configuration>`. By default the uv
   cache and the interpreters downloaded by uv, read-only
-- your environment variables
+- your environment variables, except the ones matched by ``drop_env`` in the
+  config. By default those with ``TOKEN``, ``SECRET``, ``PASSWORD``,
+  ``CREDENTIAL`` or ``KEY`` in the name
 - the network
 
 The rest is not there. The home directory and ``/tmp`` are empty ones, ``/dev``
@@ -36,9 +38,9 @@ What it doesn't protect from
 ----------------------------
 
 - **The network is open.** Code in the sandbox can't read your keys, but it can
-  send out what it does see: the project's source, its ``.env``, the tokens in
-  your environment variables. It also reaches what listens on ``127.0.0.1``: a
-  database, a dev server.
+  send out what it does see: the project's source, its ``.env``, a secret in an
+  environment variable with a plain name. It also reaches what listens on
+  ``127.0.0.1``: a database, a dev server.
 - **Project files that run later, outside.** A dependency can still edit the
   ``Makefile`` or ``setup.py``, and those run unsandboxed the next time you use
   them. ``.git`` is read-only by default, which covers the git hooks. See

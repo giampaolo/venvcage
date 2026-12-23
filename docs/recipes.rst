@@ -61,6 +61,22 @@ for one which monitors processes:
     ro = /sys
     host_pids = true
 
+Only the environment variables you list
+---------------------------------------
+
+``drop_env`` leaves out the variables which look like secrets. To go the other
+way and pass only the ones you name, drop everything and list those in
+``keep_env``:
+
+.. code-block:: ini
+
+    [~/src/myproject]
+    drop_env = *
+    keep_env = PATH
+               HOME
+               LANG
+               TERM
+
 Bytecode cache
 --------------
 

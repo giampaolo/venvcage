@@ -11,6 +11,12 @@ every caged project and a ``[defaults]`` one:
     ro = ~/.cache/uv
          ~/.local/share/uv/python
          .git
+    drop_env = *TOKEN*
+               *SECRET*
+               *PASSWORD*
+               *PASSWD*
+               *CREDENTIAL*
+               *KEY*
 
     [~/src/myproject]
     ro = ~/src/otherproject
@@ -34,10 +40,11 @@ A section is named after the project directory, and
 project gets the sandbox described in the :doc:`home page <index>`, plus what
 ``[defaults]`` says.
 
-``[defaults]`` applies to every project. What a project lists in ``ro``, ``rw``
-and ``confined_by`` is added to what ``[defaults]`` lists, it doesn't replace
-it. ``host_pids`` works the other way: the project's value wins, so it can be
-turned on in ``[defaults]`` and off for a single project.
+``[defaults]`` applies to every project. What a project lists in ``ro``,
+``rw``, ``drop_env``, ``keep_env`` and ``confined_by`` is added to what
+``[defaults]`` lists, it doesn't replace it. ``host_pids`` works the other way:
+the project's value wins, so it can be turned on in ``[defaults]`` and off for
+a single project.
 
 A caged venv whose project is not in the file doesn't start. The same goes for
 a file which can't be parsed, or which has a key venvcage doesn't know:
@@ -92,6 +99,35 @@ monitor, say) can ask to share the host's:
 
 The code can then read the command line of every process and send signals to
 yours. It still can't read their memory, environment or files.
+
+``drop_env`` and ``keep_env``
+-----------------------------
+
+The environment is passed on to the sandbox as it is. ``drop_env`` lists the
+variables to leave out, by name, where ``*`` stands for anything and case
+doesn't matter. ``venvcage install`` writes a starting list in ``[defaults]``,
+which you can change or remove:
+
+.. code-block:: ini
+
+    [defaults]
+    drop_env = *TOKEN*
+               *SECRET*
+               *PASSWORD*
+               *PASSWD*
+               *CREDENTIAL*
+               *KEY*
+
+A project which needs one of those variables lists it in ``keep_env``, by its
+full name:
+
+.. code-block:: ini
+
+    [~/src/myproject]
+    keep_env = GITHUB_TOKEN
+
+This goes by the name only. A password inside a variable called
+``DATABASE_URL`` is passed on.
 
 ``confined_by``
 ---------------

@@ -12,6 +12,8 @@ import venvcage
 
 DEFAULTS = (
     "[defaults]\nro = ~/.cache/uv\n     ~/.local/share/uv/python\n     .git\n"
+    "drop_env = *TOKEN*\n           *SECRET*\n           *PASSWORD*\n"
+    "           *PASSWD*\n           *CREDENTIAL*\n           *KEY*\n"
 )
 
 
@@ -30,15 +32,28 @@ class TestConfig:
             "ro": ["/opt/tools"],
             "rw": ["/data"],
             "confined_by": ["foo", "bar"],
+            "drop_env": [],
+            "keep_env": [],
             "host_pids": True,
         }
         assert venvcage.project_conf(config, "/p/other") == {
             "ro": ["/opt/tools"],
             "rw": [],
             "confined_by": ["foo"],
+            "drop_env": [],
+            "keep_env": [],
             "host_pids": False,
         }
         assert venvcage.project_conf(config, "/p/nope") is None
+
+    def test_filter_env(self):
+        environ = {"PATH": "/bin", "MY_TOKEN": "x", "OTHER_TOKEN": "y"}
+        assert venvcage.filter_env(environ, [], []) == environ
+        env = venvcage.filter_env(environ, ["*token*"], ["OTHER_TOKEN"])
+        assert env == {"PATH": "/bin", "OTHER_TOKEN": "y"}
+        assert venvcage.filter_env(environ, ["*"], ["PATH"]) == {
+            "PATH": "/bin"
+        }
 
     def load(self, text=None):
         tmp = tempfile.mkdtemp()
@@ -277,6 +292,23 @@ class TestSandbox:
         assert self.py(code).stdout.split() == ["refused", "refused"]
         with open(self.python) as f:
             assert f.read().split("\n")[1] == venvcage.STUB_MARK
+
+    def test_secret_env_dropped(self):
+        self.env.update(
+            GITHUB_TOKEN="x", MY_API_KEY="x", FOO="y", OTHER_KEY="z"
+        )
+        self.write_config(
+            f"[{self.project}]\n"
+            "drop_env = *TOKEN*\n           *key*\n"
+            "keep_env = OTHER_KEY\n"
+        )
+        assert self.install().returncode == 0
+        code = (
+            "import os\n"
+            "names = ('GITHUB_TOKEN', 'MY_API_KEY', 'FOO', 'OTHER_KEY')\n"
+            "print([os.environ.get(name) for name in names])\n"
+        )
+        assert self.py(code).stdout == "[None, None, 'y', 'z']\n"
 
     def test_writable_launcher_refused(self):
         repo = os.path.dirname(os.path.abspath(venvcage.__file__))
