@@ -1,0 +1,108 @@
+/* --- fonts */
+
+@font-face {
+    font-family: "Inter";
+    font-style: normal;
+    font-weight: 400 700;
+    font-display: swap;
+    src: url(../fonts/inter.woff2) format("woff2");
+}
+
+@font-face {
+    font-family: "JetBrains Mono";
+    font-style: normal;
+    font-weight: 400 600;
+    font-display: swap;
+    src: url(../fonts/jetbrains-mono.woff2) format("woff2");
+}
+
+/* --- theme variables */
+
+html {
+    --pst-font-family-base: "Inter", system-ui, sans-serif;
+    --pst-font-family-heading: "Inter", system-ui, sans-serif;
+    --pst-font-family-monospace: "JetBrains Mono", ui-monospace, monospace;
+    --pst-font-size-h1: 2rem;
+    --pst-font-size-h2: 1.45rem;
+    --pst-font-size-h3: 1.2rem;
+    --pst-font-size-h4: 1.05rem;
+    --pst-font-weight-heading: 600;
+}
+
+/* The green of the logo, darkened until it passes AA on white. */
+html[data-theme="light"] {
+    --pst-color-primary: #1b7a3a;
+    --pst-color-secondary: #14602d;
+    --pst-color-link: #1b7a3a;
+    --pst-color-link-hover: #14602d;
+    --pst-color-inline-code: #1f2937;
+    --pst-color-inline-code-links: #1b7a3a;
+    --pst-color-text-base: #1f2937;
+    --pst-color-heading: #111827;
+}
+
+html[data-theme="dark"] {
+    --pst-color-primary: #5fd07f;
+    --pst-color-secondary: #8be0a3;
+    --pst-color-link: #5fd07f;
+    --pst-color-link-hover: #8be0a3;
+    --pst-color-inline-code: #e5e7eb;
+    --pst-color-inline-code-links: #5fd07f;
+}
+
+/* --- layout */
+
+/* No left sidebar: keep the text at a reading width. */
+.bd-main .bd-content .bd-article-container {
+    max-width: 46rem;
+}
+
+/* --- typography */
+
+h1,
+h2,
+h3,
+h4 {
+    letter-spacing: -0.01em;
+}
+
+.bd-article h2 {
+    margin-top: 2.5rem;
+}
+
+/* --- links */
+
+.bd-content a,
+.bd-content a:visited,
+.bd-footer a,
+.bd-footer a:visited,
+.bd-sidebar-secondary a,
+.bd-sidebar-secondary a:visited {
+    text-decoration: none;
+}
+
+.bd-content a:hover,
+.bd-footer a:hover,
+.bd-sidebar-secondary a:hover {
+    text-decoration: underline;
+}
+
+/* --- code */
+
+code.literal {
+    border: none;
+    padding: 0.1em 0.35em;
+    font-size: 0.875em;
+}
+
+/* --- prev / next */
+
+.prev-next-area {
+    margin-top: 3rem;
+    font-size: 0.9rem;
+}
+
+.prev-next-area .prev-next-title {
+    font-size: 1rem;
+    font-weight: 500;
+}
