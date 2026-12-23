@@ -244,6 +244,9 @@ def bwrap_args(project, real, conf, home, cwd, pycache):
 
 
 def check_venv(project):
+    if not os.path.isdir(os.path.join(project, ".venv")):
+        die(f"no .venv in {project}")
+
     # A symlink sits in the writable project: sandboxed code could
     # point it somewhere else.
     for path in (".venv", ".venv/bin"):

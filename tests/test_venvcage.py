@@ -509,6 +509,22 @@ class TestSandbox:
         with open(self.config) as f:
             assert f"[{self.project}]" in f.read()
 
+    def test_no_venv(self):
+        os.mkdir(os.path.join(self.tmp, "empty"))
+        for name in ("install", "uninstall"):
+            cmd = [sys.executable, venvcage.__file__, name, "empty"]
+            ret = subprocess.run(
+                cmd,
+                env=self.env,
+                cwd=self.tmp,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert ret.returncode == 1
+            assert ret.stderr == f"venvcage: no .venv in {self.tmp}/empty\n"
+        assert not os.path.exists(self.config)
+
 
 class TestCompletion:
     def setup_method(self):
