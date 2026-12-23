@@ -61,8 +61,9 @@ read-only, ``rw`` ones read-write. Several paths go one per line:
     ro = ~/src/otherproject
          ~/src/another
 
-A path has to be absolute, or start with ``~``. One which doesn't exist is
-skipped.
+A relative path is taken from the project directory, so ``ro = .git`` in
+``[defaults]`` covers the ``.git`` of every project. A path which doesn't exist
+is skipped.
 
 When a path is inside another one each keeps its own mode, e.g. a ``ro``
 directory inside a ``rw`` one stays read-only.

@@ -21,7 +21,7 @@ planting a git hook, which would run later outside the sandbox:
 .. code-block:: ini
 
     [~/src/myproject]
-    ro = ~/src/myproject/.git
+    ro = .git
 
 It protects what's listed, not what doesn't exist yet. With a read-only
 ``Makefile`` a dependency can still create a ``GNUmakefile`` next to it, and

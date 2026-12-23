@@ -447,11 +447,13 @@ class TestSandbox:
         ret = self.py(code.format(self.home + "/docs/out"))
         assert ret.stdout == "wrote\n"
 
-    def test_relative_bind_refused(self):
-        self.write_config(f"[{self.project}]\nro = data\n")
-        ret = self.install()
-        assert ret.returncode == 1
-        assert "ro = data in the config is not an absolute path" in ret.stderr
+    def test_relative_bind(self):
+        # Relative to the project.
+        os.mkdir(os.path.join(self.project, "locked"))
+        self.write_config(f"[{self.project}]\nro = locked\n")
+        assert self.install().returncode == 0
+        ret = self.py("open('locked/f', 'w')")
+        assert "Read-only file system" in ret.stderr
 
     def test_bind_through_symlink_refused(self):
         path = os.path.join(self.project, "later")
