@@ -1,33 +1,56 @@
 Configuration
 =============
 
-The file
---------
-
-The configuration lives in ``~/.config/venvcage.conf``. Every sandboxed project
-has a section there, named after its directory.
-:doc:`venvcage install <commands>` adds it.
-
-A project that needs more than its own directory says so in its section.
-``[defaults]`` applies to every project:
+The configuration lives in ``~/.config/venvcage.conf`` (or under
+``$XDG_CONFIG_HOME`` if that is set). It is an INI file, with a section for
+every caged project and a ``[defaults]`` one:
 
 .. code-block:: ini
 
     [defaults]
-    ro = ~/.local/share/uv/python
+    ro = ~/.cache/uv
+         ~/.local/share/uv/python
 
     [~/src/myproject]
     ro = ~/src/otherproject
     rw = ~/.cache/myproject
 
-The file lives outside every project, so sandboxed code can't see it and can't
-grant itself anything.
+    # Reads sensors and lists processes.
+    [~/src/monitor]
+    ro = /sys
+    host_pids = true
+
+The file lives outside every project, so the code in the sandbox can't see it
+and can't grant itself anything. It is read every time Python starts, meaning a
+change applies to the next run, with no need to install again.
+
+Sections
+--------
+
+A section is named after the project directory, and
+:doc:`venvcage install <commands>` adds it. An empty section is enough: the
+project gets the sandbox described in the :doc:`home page <index>`, plus what
+``[defaults]`` says.
+
+``[defaults]`` applies to every project. Paths listed in a project section are
+added to the ones in ``[defaults]``, they don't replace them.
+
+A caged venv whose project is not in the file doesn't start. The same goes for
+a file which can't be parsed, or which has a key venvcage doesn't know:
+
+.. code-block:: console
+
+    $ python
+    venvcage: /home/me/.config/venvcage.conf: unknown key 'foo' in [defaults]
+
+A comment is a line starting with ``#``. It can't follow a value on the same
+line.
 
 ``ro`` and ``rw``
 -----------------
 
-``ro`` paths are read-only, ``rw`` paths read-write. A path that doesn't exist
-is skipped. Several paths go one per line:
+Paths the project can see, besides its own directory: ``ro`` ones are
+read-only, ``rw`` ones read-write. Several paths go one per line:
 
 .. code-block:: ini
 
@@ -35,11 +58,23 @@ is skipped. Several paths go one per line:
     ro = ~/src/otherproject
          ~/src/another
 
+A path has to be absolute, or start with ``~``. One which doesn't exist is
+skipped.
+
+Some paths are refused, and Python doesn't start:
+
+- one which contains the project's ``.venv``, or is inside it
+- one inside the project which is a symlink, or goes through one
+- a ``rw`` one which contains ``venvcage.py`` itself
+
+``ro`` also works on a path inside the project, which is otherwise writable.
+See :doc:`recipes`.
+
 ``host_pids``
 -------------
 
 The sandbox has its own PID namespace: ``/proc`` is there, but it lists only
-the processes started inside. A project that has to see the others (a process
+the processes started inside. A project which has to see the others (a process
 monitor, say) can ask to share the host's:
 
 .. code-block:: ini
