@@ -17,8 +17,8 @@ _venvcage() {
     local cur=${COMP_WORDS[COMP_CWORD]}
     local words=
     if [ "$COMP_CWORD" -eq 1 ]; then
-        words="install list completion"
-    elif [ "${COMP_WORDS[1]}" = install ]; then
+        words="install uninstall list completion"
+    elif [[ "${COMP_WORDS[1]}" = @(install|uninstall) ]]; then
         compopt -o dirnames
     elif [ "${COMP_WORDS[1]}" = completion ]; then
         words="bash --install"
@@ -350,7 +350,23 @@ def install(project):
     with open(python, "w") as f:
         f.write(stub)
     os.chmod(python, 0o755)
-    print(f"venvcage: installed in {project}")
+    print(f"installed in {project}")
+
+
+def uninstall(project):
+    project = os.path.abspath(normpath(project))
+    python = os.path.join(project, ".venv", "bin", "python")
+    check_venv(project)
+    try:
+        real = stub_interpreter(python)
+    except ValueError as err:
+        die(f"{err}, recreate the venv")
+    if real is None:
+        die(f"not installed in {project}")
+
+    os.unlink(python)
+    os.symlink(real, python)
+    print(f"uninstalled from {project}")
 
 
 def list_projects():
@@ -395,6 +411,10 @@ def parse_cli():
         "install", help="put the launcher in <project>/.venv/bin/python"
     )
     cmd.add_argument("project")
+    cmd = sub.add_parser(
+        "uninstall", help="put the plain interpreter back in <project>"
+    )
+    cmd.add_argument("project")
     sub.add_parser("list", help="show the projects in the config")
     cmd = sub.add_parser("completion", help="print the shell completion")
     cmd.add_argument("shell", choices=["bash"])
@@ -415,6 +435,8 @@ def main():
         list_projects()
     elif COMMAND == "completion":
         completion()
+    elif COMMAND == "uninstall":
+        uninstall(PROJECT)
     else:
         install(PROJECT)
 

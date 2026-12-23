@@ -424,6 +424,24 @@ class TestSandbox:
             assert f.read() == stub
         assert self.py("print('ran')").stdout == "ran\n"
 
+    def test_uninstall(self):
+        self.write_config(f"[{self.project}]\n")
+        real = os.readlink(self.python)
+        cmd = [sys.executable, venvcage.__file__, "uninstall", self.project]
+        ret = subprocess.run(
+            cmd, env=self.env, capture_output=True, text=True, check=False
+        )
+        assert ret.returncode == 1
+        assert "not installed" in ret.stderr
+
+        self.install()
+        subprocess.run(cmd, env=self.env, check=True)
+        assert os.readlink(self.python) == real
+        code = f"import os; print(os.path.exists({self.home + '/secret'!r}))"
+        assert self.py(code).stdout == "True\n"
+        with open(self.config) as f:
+            assert f"[{self.project}]" in f.read()
+
 
 class TestCompletion:
     def setup_method(self):
@@ -460,6 +478,7 @@ class TestCompletion:
         assert ret.stdout.strip() == f"wrote {script}"
         assert self.complete(script, "venvcage", "''") == [
             "install",
+            "uninstall",
             "list",
             "completion",
         ]

@@ -60,7 +60,7 @@ Install the launcher into the project's venv:
 
 ```console
 venvcage install ~/src/myproject
-venvcage: installed in /home/me/src/myproject
+installed in /home/me/src/myproject
 ```
 
 That's it:

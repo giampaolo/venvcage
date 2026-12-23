@@ -9,7 +9,7 @@ Install the launcher into the project's venv:
 .. code-block:: console
 
     venvcage install ~/src/myproject
-    venvcage: installed in /home/me/src/myproject
+    installed in /home/me/src/myproject
 
 This also adds the project to ``~/.config/venvcage.conf``, creating the file
 if it's missing:
@@ -29,7 +29,15 @@ That's it:
     python -c "open('/home/me/.ssh/id_rsa')"
     FileNotFoundError: [Errno 2] No such file or directory: '/home/me/.ssh/id_rsa'
 
-To undo, recreate the venv (``uv venv``).
+Uninstall
+---------
+
+.. code-block:: console
+
+    venvcage uninstall ~/src/myproject
+    uninstalled from /home/me/src/myproject
+
+This puts the plain interpreter back. The project stays in the config file.
 
 List the projects
 -----------------
