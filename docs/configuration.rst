@@ -33,8 +33,10 @@ A section is named after the project directory, and
 project gets the sandbox described in the :doc:`home page <index>`, plus what
 ``[defaults]`` says.
 
-``[defaults]`` applies to every project. Paths listed in a project section are
-added to the ones in ``[defaults]``, they don't replace them.
+``[defaults]`` applies to every project. What a project lists in ``ro``, ``rw``
+and ``confined_by`` is added to what ``[defaults]`` lists, it doesn't replace
+it. ``host_pids`` works the other way: the project's value wins, so it can be
+turned on in ``[defaults]`` and off for a single project.
 
 A caged venv whose project is not in the file doesn't start. The same goes for
 a file which can't be parsed, or which has a key venvcage doesn't know:
@@ -95,15 +97,15 @@ yours. It still can't read their memory, environment or files.
 bubblewrap can't start from a program whose AppArmor profile forbids user
 namespaces (an editor you confined yourself, for example). ``confined_by``
 lists the profiles under which venvcage skips the sandbox and starts the real
-interpreter, since the profile is already doing the job:
+interpreter:
 
 .. code-block:: ini
 
     [defaults]
     confined_by = my-editor
 
-There the code sees what that profile lets it see, which is usually more than
-the project directory.
+There the profile is the only thing isolating the code, which sees what the
+profile lets it see. That is usually more than the project directory.
 
 A profile in complain mode doesn't count: it blocks nothing, so the sandbox is
 used as usual.
