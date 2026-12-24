@@ -4,7 +4,7 @@ requires = ["setuptools>=77"]
 
 [project]
 name = "venvcage"
-version = "0.0.1"
+dynamic = ["version"]
 description = "Transparent filesystem sandboxing for Python virtual environments on Linux"
 readme = "README.md"
 license = "MIT"
@@ -67,6 +67,9 @@ docs = [
 
 [tool.setuptools]
 py-modules = ["venvcage"]
+
+[tool.setuptools.dynamic]
+version = { attr = "venvcage.__version__" }
 
 [tool.pytest.ini_options]
 addopts = [

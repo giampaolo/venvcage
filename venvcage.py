@@ -11,6 +11,8 @@ import os
 import shlex
 import sys
 
+__version__ = "0.0.1"
+
 STUB_MARK = "# venvcage"
 
 COMPLETION = """\
@@ -798,6 +800,9 @@ def parse_cli():
     import argparse
 
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument(
+        "--version", action="version", version=f"venvcage {__version__}"
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     project_help = "default: the one around the current directory"
     dry_help = "say what would be done, change nothing"

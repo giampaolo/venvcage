@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
+from importlib import metadata
 from unittest import mock
 
 import pytest
@@ -374,6 +375,13 @@ class TestSync(CagedVenvTestCase):
         assert ret.returncode == 0
         assert parse_rows(ret.stdout) == [[self.project, "updated"]]
         assert read(self.python) == stub
+
+
+class TestVersion(VenvcageTestCase):
+    def test_version(self):
+        ret = self.cmd("--version")
+        assert ret.stdout == f"venvcage {venvcage.__version__}\n"
+        assert venvcage.__version__ == metadata.version("venvcage")
 
 
 class TestCompletion(VenvcageTestCase):
