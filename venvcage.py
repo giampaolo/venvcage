@@ -20,8 +20,11 @@ _venvcage() {
     local cur=${COMP_WORDS[COMP_CWORD]}
     local words=
     if [ "$COMP_CWORD" -eq 1 ]; then
-        words="install uninstall sync list show check completion"
+        words="install uninstall sync list show check clean completion"
     elif [[ "${COMP_WORDS[1]}" = @(install|uninstall|show) ]]; then
+        compopt -o dirnames
+    elif [ "${COMP_WORDS[1]}" = clean ]; then
+        words="--all"
         compopt -o dirnames
     elif [ "${COMP_WORDS[1]}" = sync ]; then
         words="--dry-run"
@@ -57,6 +60,7 @@ COMMAND = None
 PROJECT = None
 INSTALL = False
 DRY_RUN = False
+ALL = False
 
 
 # =====================================================================
@@ -70,9 +74,13 @@ def color(text, code, file):
     return f"\033[{code}m{text}\033[0m"
 
 
-def die(msg):
+def error(msg):
     prefix = color("venvcage:", RED, sys.stderr)
     print(f"{prefix} {msg}", file=sys.stderr)
+
+
+def die(msg):
+    error(msg)
     sys.exit(1)
 
 
@@ -149,6 +157,9 @@ def load_config():
 
     config = {}
     for name in parser.sections():
+        # Or it'd depend on the current directory.
+        if name != "defaults" and not os.path.isabs(normpath(name)):
+            die(f"{path}: [{name}] must be an absolute path, or start with ~")
         table = config[name] = {}
         for key, value in parser[name].items():
             if key in CONFIG_LISTS:
@@ -765,6 +776,52 @@ def sync():
         sys.exit(1)
 
 
+def clean_home(project):
+    # Not needed by --run.
+    import shutil
+
+    venv = os.path.join(project, ".venv")
+    home = os.path.join(venv, "home")
+    # No symlinks: they could lead out of the project.
+    for path in (venv, home):
+        if os.path.islink(path):
+            msg = f"{path} is a symlink, not supported"
+            raise ValueError(msg)
+    if not os.path.isdir(home):
+        return False
+
+    try:
+        shutil.rmtree(home)
+    except OSError as err:
+        msg = f"can't remove {err.filename}: {err.strerror}"
+        raise ValueError(msg) from None
+    print(f"removed {home}")
+    return True
+
+
+def clean(project):
+    config = load_config()
+    if ALL:
+        projects = [normpath(key) for key in config if key != "defaults"]
+    elif project_conf(config, project) is None:
+        die(f"{project} is not listed in the config")
+    else:
+        projects = [project]
+
+    failed = False
+    for path in projects:
+        try:
+            removed = clean_home(path)
+        except ValueError as err:
+            error(err)
+            failed = True
+            continue
+        if not removed and not ALL:
+            print(f"nothing to clean in {path}")
+    if failed:
+        sys.exit(1)
+
+
 def completion():
     if not INSTALL:
         print(COMPLETION, end="")
@@ -795,7 +852,7 @@ def find_project():
 
 
 def parse_cli():
-    global COMMAND, PROJECT, INSTALL, DRY_RUN
+    global COMMAND, PROJECT, INSTALL, DRY_RUN, ALL
 
     import argparse
 
@@ -824,6 +881,11 @@ def parse_cli():
     )
     cmd.add_argument("project", nargs="?", help=project_help)
     sub.add_parser("check", help="start each caged venv, say what's wrong")
+    cmd = sub.add_parser("clean", help="empty the sandbox's home of <project>")
+    cmd.add_argument("project", nargs="?", help=project_help)
+    cmd.add_argument(
+        "--all", action="store_true", help="for every project in the config"
+    )
     cmd = sub.add_parser("completion", help="print the shell completion")
     cmd.add_argument("shell", choices=["bash"])
     cmd.add_argument(
@@ -831,7 +893,10 @@ def parse_cli():
     )
     args = parser.parse_args()
     COMMAND = args.command
-    if "project" in args:
+    ALL = getattr(args, "all", False)
+    if ALL and args.project is not None:
+        die("give a project or --all, not both")
+    if "project" in args and not ALL:
         PROJECT = find_project() if args.project is None else args.project
         PROJECT = os.path.abspath(normpath(PROJECT))
     INSTALL = getattr(args, "install", False)
@@ -854,6 +919,8 @@ def main():
         check()
     elif COMMAND == "sync":
         sync()
+    elif COMMAND == "clean":
+        clean(PROJECT)
     elif COMMAND == "install":
         install(PROJECT)
     else:

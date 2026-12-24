@@ -377,6 +377,69 @@ class TestSync(CagedVenvTestCase):
         assert read(self.python) == stub
 
 
+class TestClean(CagedVenvTestCase):
+    def test_clean(self):
+        self.cage()
+        home = self.venv + "/home"
+        assert self.py("print('ran')").stdout == "ran\n"
+        assert os.listdir(home)
+        ret = self.cmd("clean", self.project)
+        assert ret.stdout == f"removed {home}\n"
+        assert not os.path.exists(home)
+
+        assert self.py("print('ran')").stdout == "ran\n"
+        ret = self.cmd("clean", cwd=self.project)
+        assert ret.stdout == f"removed {home}\n"
+        ret = self.cmd("clean", cwd=self.project)
+        assert ret.returncode == 0
+        assert ret.stdout == f"nothing to clean in {self.project}\n"
+
+    def test_all(self):
+        other = os.path.join(self.home, "other", ".venv", "home")
+        os.makedirs(other)
+        os.makedirs(self.venv + "/home")
+        self.write_config(f"[{self.project}]\n[~/other]\n[~/gone]\n")
+        ret = self.cmd("clean", "--all", cwd=self.tmp)
+        assert ret.returncode == 0
+        lines = [f"removed {self.venv}/home", f"removed {other}"]
+        assert ret.stdout.splitlines() == lines
+        assert not os.path.exists(other)
+
+    def test_all_goes_on(self):
+        # A project which can't be cleaned doesn't stop the others.
+        other = os.path.join(self.home, "other", ".venv", "home")
+        os.makedirs(other)
+        os.symlink(self.home, self.venv + "/home")
+        self.write_config(f"[{self.project}]\n[~/other]\n")
+        ret = self.cmd("clean", "--all")
+        assert ret.returncode == 1
+        assert ret.stdout == f"removed {other}\n"
+        assert ret.stderr.count("\n") == 1
+        assert ".venv/home is a symlink" in ret.stderr
+        assert read(os.path.join(self.home, "secret")) == "x"
+
+    def test_symlinked_home_refused(self):
+        self.write_config(f"[{self.project}]\n")
+        os.symlink(self.home, self.venv + "/home")
+        ret = self.cmd("clean", self.project)
+        self.assert_refused(ret, ".venv/home is a symlink")
+        assert read(os.path.join(self.home, "secret")) == "x"
+
+    def test_not_listed(self):
+        self.write_config("")
+        os.makedirs(self.venv + "/home")
+        ret = self.cmd("clean", self.project)
+        self.assert_refused(ret, "not listed in the config")
+        assert os.path.isdir(self.venv + "/home")
+
+    def test_project_and_all(self):
+        self.write_config(f"[{self.project}]\n")
+        os.makedirs(self.venv + "/home")
+        ret = self.cmd("clean", self.project, "--all")
+        self.assert_refused(ret, "not both")
+        assert os.path.isdir(self.venv + "/home")
+
+
 class TestVersion(VenvcageTestCase):
     def test_version(self):
         ret = self.cmd("--version")
@@ -412,10 +475,12 @@ class TestCompletion(VenvcageTestCase):
             "list",
             "show",
             "check",
+            "clean",
             "completion",
         ]
         assert self.complete(script, "venvcage", "li") == ["list"]
         assert self.complete(script, "venvcage", "sync", "''") == ["--dry-run"]
+        assert self.complete(script, "venvcage", "clean", "''") == ["--all"]
         assert self.complete(script, "venvcage", "completion", "''") == [
             "bash",
             "--install",

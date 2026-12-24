@@ -95,6 +95,7 @@ class TestConfig(VenvcageTestCase):
             "[p]\nfoo\n": "line 2: can't parse 'foo'",
             "[p]\n[p]\n": "line 2: [p] is there twice",
             "[p]\nro = 1\nro = 2\n": "line 3: ro is there twice in [p]",
+            "[p]\n": "[p] must be an absolute path, or start with ~",
         }
         for text, msg in bad.items():
             with self.subTest(text=text):

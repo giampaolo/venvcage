@@ -63,10 +63,10 @@ which are caged already. To turn one off:
 Sections
 --------
 
-A section is named after the project directory, and
-:doc:`venvcage install <commands>` adds it. An empty section is enough: the
-project gets the sandbox described in the :doc:`home page <index>`, plus what
-``[defaults]`` says.
+A section is named after the project directory (an absolute path, or one
+starting with ``~``), and :doc:`venvcage install <commands>` adds it. An empty
+section is enough: the project gets the sandbox described in the
+:doc:`home page <index>`, plus what ``[defaults]`` says.
 
 ``[defaults]`` applies to every project. What a project lists in ``ro``,
 ``rw``, ``drop_env``, ``keep_env`` and ``confined_by`` is added to what

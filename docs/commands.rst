@@ -150,6 +150,25 @@ one more about the machine, in case the kernel lets a caged program
 :doc:`type into your terminal <security>`. The exit status is 1 if a venv
 failed to start.
 
+``clean``
+-----------------
+
+Removes the sandbox's home of a project (``.venv/home``) with all it holds:
+caches, compiled ``.pyc`` files, and the settings and history which programs
+saved there.
+
+.. code-block:: console
+
+    $ venvcage clean ~/src/myproject
+    removed /home/me/src/myproject/.venv/home
+
+The project must be listed in the config. The directory comes back at the next
+start of Python, which is slower that one time because the ``.pyc`` files are
+compiled again. Run it when no program of that project is running.
+
+With ``--all`` it does this for every project in the config. A project which
+can't be cleaned doesn't stop the others, and the exit status is then 1.
+
 ``completion``
 -----------------------
 
