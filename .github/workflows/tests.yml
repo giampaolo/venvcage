@@ -28,9 +28,50 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # Without it the sandbox tests are skipped.
       - name: Check that bwrap works
-        run: bwrap --ro-bind / / --unshare-pid true
+        run: bwrap --ro-bind / / --unshare-user --unshare-pid true
       - run: make venv GROUP=test PYTHON=${{ matrix.python }}
       - run: make test-parallel
+
+  # Follows the steps of docs/install.rst.
+  ubuntu-24-04:
+    name: tests, ubuntu 24.04
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Install bubblewrap
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap apparmor-profiles
+      - name: Check that bwrap fails without the AppArmor profile
+        run: |
+          # As on a stock 24.04.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          if bwrap --ro-bind / / --unshare-user --unshare-pid true 2> "$RUNNER_TEMP/err"; then
+              echo "bwrap works without the profile"
+              exit 1
+          fi
+          cat "$RUNNER_TEMP/err"
+          grep "setting up uid map: Permission denied" "$RUNNER_TEMP/err"
+      - name: Load the AppArmor profile
+        run: |
+          sudo cp /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
+          sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+      - name: Check that bwrap works
+        run: bwrap --ro-bind / / --unshare-user --unshare-pid true
+      - run: make venv GROUP=test PYTHON=3.14
+      - run: make test-parallel
+      - name: Remove the AppArmor profile
+        run: |
+          sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+          sudo rm /etc/apparmor.d/bwrap-userns-restrict
+          if bwrap --ro-bind / / --unshare-user --unshare-pid true; then
+              echo "bwrap still works"
+              exit 1
+          fi
 
   lint:
     runs-on: ubuntu-latest
