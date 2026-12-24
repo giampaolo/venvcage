@@ -13,7 +13,7 @@ requires-python = ">=3.11"
 venvcage = "venvcage:main"
 
 [dependency-groups]
-test = ["pytest", "pytest-instafail"]
+test = ["pytest", "pytest-instafail", "pytest-xdist"]
 lint = ["black==26.12.0", "rstwrap", "ruff==0.17.6", "toml-sort==0.26.0"]
 dev = [
     { include-group = "docs" },

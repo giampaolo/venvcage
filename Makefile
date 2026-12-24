@@ -63,6 +63,9 @@ uninstall:  ## Remove the venvcage command.
 test:  ## Run tests.
 	$(PYTHON) -m pytest $(ARGS)
 
+test-parallel:  ## Run tests in parallel.
+	$(PYTHON) -m pytest -n auto $(ARGS)
+
 test-last-failed:  ## Re-run tests which failed on last run
 	$(PYTHON) -m pytest --last-failed $(ARGS)
 

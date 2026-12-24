@@ -5,6 +5,10 @@
   </picture>
 </p>
 
+<p align="center">
+  <a href="https://github.com/giampaolo/venvcage/actions/workflows/tests.yml"><img src="https://github.com/giampaolo/venvcage/actions/workflows/tests.yml/badge.svg?branch=master" alt="tests"></a>
+</p>
+
 # venvcage
 
 Transparent filesystem sandboxing for Python virtual environments on Linux.
