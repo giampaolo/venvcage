@@ -70,8 +70,25 @@ Your home directory is replaced by one which belongs to the venv and starts
 empty, ``/tmp`` is private, and the usual D-Bus, keyring and SSH agent sockets
 are not exposed. Other processes on the machine are not visible either.
 
-A project that needs more than that (another directory, ``/sys``) says so in a
-:doc:`config file <configuration>`, which lives outside every project.
+The config file
+---------------
+
+The settings of all the caged projects are in a single file,
+``~/.config/venvcage.conf``, with a section per project:
+
+.. code-block:: ini
+
+    [~/src/myproject]
+
+    # Reads sensors and lists processes.
+    [~/src/monitor]
+    ro = /sys
+    host_pids = true
+
+``venvcage install`` adds the project's section, and an empty one is enough. A
+project that needs more than the defaults (another directory, ``/sys``) says so
+there. The file lives outside every project, so the code in the sandbox can't
+change it and grant itself anything. See :doc:`configuration`.
 
 What it doesn't do
 ------------------
