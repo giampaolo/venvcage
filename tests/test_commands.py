@@ -72,6 +72,15 @@ class TestInstall(CagedVenvTestCase):
         bin = os.path.dirname(self.python)
         assert not [x for x in os.listdir(bin) if x.startswith(".python")]
 
+    def test_temp_file_cleanup(self):
+        # The rename fails: python is a directory here.
+        python = os.path.join(self.tmp, "bin", "python")
+        os.makedirs(os.path.join(python, "sub"))
+        with pytest.raises(IsADirectoryError):
+            venvcage.write_stub(python, "x")
+        assert os.listdir(os.path.dirname(python)) == ["python"]
+        assert os.listdir(python) == ["sub"]
+
     def test_concurrent(self):
         self.write_config(f"[{self.project}]\n")
         cmd = [*VENVCAGE_CMD, "install", self.project]
@@ -81,6 +90,7 @@ class TestInstall(CagedVenvTestCase):
         ]
         errors = [proc.communicate()[1] for proc in procs]
         assert errors == [b""] * 40
+        assert [proc.returncode for proc in procs] == [0] * 40
         assert self.py("print('ran')").stdout == "ran\n"
 
     def test_install_again(self):

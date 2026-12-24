@@ -506,12 +506,28 @@ def stub_inode(project):
         return None
 
 
-def check_python(python):
-    if not os.path.islink(python) or not os.path.isabs(os.readlink(python)):
-        die(
-            f"unsupported venv layout: {python} is not a symlink to an"
-            " interpreter outside the venv"
-        )
+def real_python(python):
+    # Twice: another install may turn the symlink into the launcher
+    # between the two checks.
+    for _ in range(2):
+        try:
+            stub = parse_stub(python)
+        except ValueError as err:
+            die(f"{err}, recreate the venv")
+        if stub is not None:
+            return stub["real"]
+        try:
+            target = os.readlink(python)
+        except OSError:
+            continue
+        if os.path.isabs(target):
+            return os.path.realpath(target)
+        break
+
+    die(
+        f"unsupported venv layout: {python} is not a symlink to an"
+        " interpreter outside the venv"
+    )
 
 
 def check_aliases(bin):
@@ -540,15 +556,7 @@ def install(project):
     check_binds(project, conf)
     check_launcher(project, conf)
     # Installed already: write the stub again, this file may have moved.
-    try:
-        stub = parse_stub(python)
-    except ValueError as err:
-        die(f"{err}, recreate the venv")
-    if stub is None:
-        check_python(python)
-        real = os.path.realpath(python)
-    else:
-        real = stub["real"]
+    real = real_python(python)
     check_aliases(bin)
     visible = ["/usr", *conf["ro"], *conf["rw"]]
     if not any(real.startswith(path + "/") for path in visible):
