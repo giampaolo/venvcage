@@ -18,7 +18,7 @@ _venvcage() {
     local cur=${COMP_WORDS[COMP_CWORD]}
     local words=
     if [ "$COMP_CWORD" -eq 1 ]; then
-        words="install uninstall list show completion"
+        words="install uninstall list show check completion"
     elif [[ "${COMP_WORDS[1]}" = @(install|uninstall|show) ]]; then
         compopt -o dirnames
     elif [ "${COMP_WORDS[1]}" = completion ]; then
@@ -460,35 +460,108 @@ def show(project):
         name = color(key, CYAN, sys.stdout)
         print(f"{name} = {str(conf[key]).lower()}")
 
+    for msg in conf_warnings(project, conf):
+        warn(msg)
+
+
+def conf_warnings(project, conf):
     builtin = resolve_paths(project, DEFAULT_RO)
     for path in builtin:
         if conf["ro"].count(path) > 1:
-            warn(f"ro = {tilde(path)} is built in, no need to list it")
+            yield f"ro = {tilde(path)} is built in, no need to list it"
     for mode in ("ro", "rw"):
         for path in dict.fromkeys(conf[mode]):
             if path not in builtin and not os.path.exists(path):
-                warn(f"{mode} = {tilde(path)} doesn't exist, it's skipped")
+                yield f"{mode} = {tilde(path)} doesn't exist, it's skipped"
     for path in dict.fromkeys(conf["rw"]):
         if path in conf["ro"]:
-            warn(f"{tilde(path)} is both ro and rw, it's read-only")
+            yield f"{tilde(path)} is both ro and rw, it's read-only"
+
+
+def venv_status(project):
+    if not os.path.isdir(project):
+        return "missing"
+    python = os.path.join(project, ".venv", "bin", "python")
+    try:
+        caged = stub_interpreter(python) is not None
+    except ValueError:
+        return "broken"
+    return "caged" if caged else "NOT caged"
 
 
 def list_projects():
     keys = [key for key in load_config() if key != "defaults"]
     width = max([len(key) for key in keys], default=0)
     for key in keys:
-        project = normpath(key)
-        python = os.path.join(project, ".venv", "bin", "python")
-        try:
-            caged = stub_interpreter(python) is not None
-        except ValueError:
-            status = "broken"
-        else:
-            status = "caged" if caged else "NOT caged"
-        if not os.path.isdir(project):
-            status = "missing"
+        status = venv_status(normpath(key))
         code = GREEN if status == "caged" else RED
         print(f"{key.ljust(width)}  {color(status, code, sys.stdout)}")
+
+
+def start_error(project):
+    # Not needed by --run.
+    import subprocess
+
+    python = os.path.join(project, ".venv", "bin", "python")
+    try:
+        ret = subprocess.run(
+            [python, "-c", "pass"],
+            cwd=project,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as err:
+        return str(err)
+    if ret.returncode == 0:
+        return None
+
+    lines = ret.stderr.strip().splitlines()
+    msg = lines[-1] if lines else f"exit status {ret.returncode}"
+    return msg.removeprefix("venvcage: ")
+
+
+def terminal_warning():
+    try:
+        with open("/proc/sys/dev/tty/legacy_tiocsti") as f:
+            enabled = f.read().strip() != "0"
+    except FileNotFoundError:
+        # Kernels before 6.2 have no way to turn it off.
+        return "this kernel lets a caged program type into your terminal"
+    if enabled:
+        return (
+            "a caged program can type into your terminal, set"
+            " dev.tty.legacy_tiocsti to 0"
+        )
+    return None
+
+
+def check():
+    config = load_config()
+    keys = [key for key in config if key != "defaults"]
+    width = max([len(key) for key in keys], default=0)
+    failed = False
+    msgs = []
+    for key in keys:
+        project = normpath(key)
+        status = venv_status(project)
+        if status == "caged":
+            error = start_error(project)
+            status = f"failed: {error}" if error else "ok"
+            failed = failed or bool(error)
+        code = GREEN if status == "ok" else RED
+        print(f"{key.ljust(width)}  {color(status, code, sys.stdout)}")
+        conf = project_conf(config, project)
+        msgs += [f"{key}: {msg}" for msg in conf_warnings(project, conf)]
+
+    if terminal_warning():
+        msgs.append(terminal_warning())
+    for msg in msgs:
+        warn(msg)
+    if failed:
+        sys.exit(1)
 
 
 def completion():
@@ -525,6 +598,7 @@ def parse_cli():
         "show", help="print the settings <project> ends up with"
     )
     cmd.add_argument("project")
+    sub.add_parser("check", help="start each caged venv, say what's wrong")
     cmd = sub.add_parser("completion", help="print the shell completion")
     cmd.add_argument("shell", choices=["bash"])
     cmd.add_argument(
@@ -548,6 +622,8 @@ def main():
         uninstall(PROJECT)
     elif COMMAND == "show":
         show(PROJECT)
+    elif COMMAND == "check":
+        check()
     else:
         install(PROJECT)
 

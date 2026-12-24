@@ -89,6 +89,25 @@ already, one listed as both ``ro`` and ``rw``:
     $ venvcage show ~/src/monitor > /dev/null
     warning: ro = ~/dataa doesn't exist, it's skipped
 
+``check``
+-----------------
+
+Starts the Python of every caged venv in the config, and says which ones don't
+work and why:
+
+.. code-block:: console
+
+    $ venvcage check
+    ~/src/myproject     ok
+    ~/src/otherproject  NOT caged
+    ~/src/monitor       failed: bwrap not found, install bubblewrap
+    warning: ~/src/monitor: ro = ~/dataa doesn't exist, it's skipped
+
+The warnings are the ones of ``venvcage show``, for all the projects. There is
+one more about the machine, in case the kernel lets a caged program
+:doc:`type into your terminal <security>`. The exit status is 1 if a venv
+failed to start.
+
 ``completion``
 -----------------------
 

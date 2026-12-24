@@ -553,6 +553,36 @@ class TestSandbox:
             "warning: /usr/share is both ro and rw, it's read-only",
         ]
 
+    def check(self):
+        return subprocess.run(
+            [sys.executable, venvcage.__file__, "check"],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_check(self):
+        os.makedirs(os.path.join(self.home, "other", ".venv", "bin"))
+        self.write_config(f"[{self.project}]\nro = /nonexistent\n[~/other]\n")
+        self.install()
+        ret = self.check()
+        assert ret.returncode == 0
+        rows = [line.split("  ", 1) for line in ret.stdout.splitlines()]
+        rows = [[key, status.strip()] for key, status in rows]
+        assert rows == [[self.project, "ok"], ["~/other", "NOT caged"]]
+        warning = f"warning: {self.project}: ro = /nonexistent doesn't exist"
+        assert warning + ", it's skipped" in ret.stderr.splitlines()
+
+    def test_check_failed(self):
+        self.write_config(f"[{self.project}]\n")
+        self.install()
+        os.symlink(self.home, self.project + "/.venv/home")
+        ret = self.check()
+        assert ret.returncode == 1
+        assert ret.stdout.startswith(f"{self.project}  failed: ")
+        assert ".venv/home is a symlink" in ret.stdout
+
     def test_list_broken_stub(self):
         self.write_config(f"[{self.project}]\n")
         self.install()
@@ -755,6 +785,7 @@ class TestCompletion:
             "uninstall",
             "list",
             "show",
+            "check",
             "completion",
         ]
         assert self.complete(script, "venvcage", "li") == ["list"]
