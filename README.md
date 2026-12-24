@@ -41,7 +41,7 @@ $ python -c "print(open('/home/me/.ssh/id_rsa').readline())"
 Once the venv is caged, the file is not there anymore:
 
 ```console
-$ venvcage install .
+$ venvcage install
 installed in /home/me/src/myproject
 $ python -c "print(open('/home/me/.ssh/id_rsa').readline())"
 FileNotFoundError: [Errno 2] No such file or directory: '/home/me/.ssh/id_rsa'

@@ -1,6 +1,16 @@
 Commands
 ========
 
+``install``, ``uninstall`` and ``show`` take the project directory. Without it
+they work on the nearest project: the current directory, or the first of its
+parents, which holds a ``.venv``:
+
+.. code-block:: console
+
+    $ cd ~/src/myproject/src
+    $ venvcage install
+    installed in /home/me/src/myproject
+
 The output is colored when it goes to a terminal. Set ``NO_COLOR`` to turn that
 off.
 

@@ -768,6 +768,16 @@ def completion():
 # =====================================================================
 
 
+def find_project():
+    cwd = path = os.getcwd()
+    # Whatever it is: a broken .venv is refused later, not skipped.
+    while not os.path.lexists(os.path.join(path, ".venv")):
+        if path == os.path.dirname(path):
+            die(f"no .venv in {cwd} or its parents")
+        path = os.path.dirname(path)
+    return path
+
+
 def parse_cli():
     global COMMAND, PROJECT, INSTALL
 
@@ -775,20 +785,21 @@ def parse_cli():
 
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
+    project_help = "default: the one around the current directory"
     cmd = sub.add_parser(
         "install", help="put the launcher in <project>/.venv/bin/python"
     )
-    cmd.add_argument("project")
+    cmd.add_argument("project", nargs="?", help=project_help)
     cmd = sub.add_parser(
         "uninstall", help="put the plain interpreter back in <project>"
     )
-    cmd.add_argument("project")
+    cmd.add_argument("project", nargs="?", help=project_help)
     sub.add_parser("sync", help="cage every project in the config")
     sub.add_parser("list", help="show the projects in the config")
     cmd = sub.add_parser(
         "show", help="print the settings <project> ends up with"
     )
-    cmd.add_argument("project")
+    cmd.add_argument("project", nargs="?", help=project_help)
     sub.add_parser("check", help="start each caged venv, say what's wrong")
     cmd = sub.add_parser("completion", help="print the shell completion")
     cmd.add_argument("shell", choices=["bash"])
@@ -798,7 +809,8 @@ def parse_cli():
     args = parser.parse_args()
     COMMAND = args.command
     if "project" in args:
-        PROJECT = os.path.abspath(normpath(args.project))
+        PROJECT = find_project() if args.project is None else args.project
+        PROJECT = os.path.abspath(normpath(PROJECT))
     INSTALL = getattr(args, "install", False)
 
 

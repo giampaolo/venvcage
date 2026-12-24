@@ -93,6 +93,36 @@ class TestInstall(CagedVenvTestCase):
         assert [proc.returncode for proc in procs] == [0] * 40
         assert self.py("print('ran')").stdout == "ran\n"
 
+    def test_current_project(self):
+        # With no argument: the project around the current directory.
+        sub = os.path.join(self.project, "src", "pkg")
+        os.makedirs(sub)
+        self.write_config("")
+        ret = self.cmd("install", cwd=sub)
+        assert ret.stdout == f"installed in {self.project}\n"
+        ret = self.cmd("show", cwd=sub)
+        assert ret.stdout.startswith("[~/my proj]\n")
+        ret = self.cmd("uninstall", cwd=sub)
+        assert ret.stdout == f"uninstalled from {self.project}\n"
+
+        ret = self.cmd("install", cwd=self.home)
+        msg = f"no .venv in {self.home} or its parents"
+        self.assert_refused(ret, msg)
+
+    def test_nearest_project(self):
+        self.write_config("")
+        inner = os.path.join(self.project, "inner")
+        os.makedirs(os.path.join(inner, ".venv"))
+        ret = self.cmd("show", cwd=inner)
+        self.assert_refused(ret, f"{inner} is not listed")
+
+        # Not a directory: refused, the outer project is not taken.
+        os.rmdir(os.path.join(inner, ".venv"))
+        write(os.path.join(inner, ".venv"), "")
+        ret = self.cmd("install", cwd=inner)
+        self.assert_refused(ret, f"no .venv in {inner}")
+        assert os.path.islink(self.python)
+
     def test_install_again(self):
         self.cage()
         stub = read(self.python)

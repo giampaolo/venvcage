@@ -16,7 +16,7 @@ To cage it:
 
 .. code-block:: console
 
-    $ venvcage install .
+    $ venvcage install
     installed in /home/me/src/myproject
 
 The first time this also creates ``~/.config/venvcage.conf``, with a section
@@ -45,11 +45,11 @@ because that interpreter would not exist inside the sandbox:
 
 .. code-block:: console
 
-    $ venvcage install .
+    $ venvcage install
     venvcage: /home/me/.pyenv/versions/3.12.8/bin/python3.12 won't be visible in the sandbox: add the directory of that Python to ro in the config
 
-Add its directory to ``~/.config/venvcage.conf``, then run
-``venvcage install .`` again:
+Add its directory to ``~/.config/venvcage.conf``, then run ``venvcage install``
+again:
 
 .. code-block:: ini
 
@@ -94,8 +94,8 @@ When the venv is recreated
     $ venvcage list
     ~/src/myproject  NOT caged
 
-Run ``venvcage install .`` again, or ``venvcage sync`` to do it for every
-project in the config.
+Run ``venvcage install`` again, or ``venvcage sync`` to do it for every project
+in the config.
 
 Remove the cage
 ---------------
