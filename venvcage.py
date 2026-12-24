@@ -407,12 +407,15 @@ def parse_stub(path):
         raise ValueError(msg) from None
 
 
+def venv_python(project):
+    return os.path.join(project, ".venv", "bin", "python")
+
+
 def venv_status(project):
     if not os.path.isdir(project):
         return "missing"
-    python = os.path.join(project, ".venv", "bin", "python")
     try:
-        caged = parse_stub(python) is not None
+        caged = parse_stub(venv_python(project)) is not None
     except ValueError:
         return "broken"
     return "caged" if caged else "NOT caged"
@@ -441,9 +444,8 @@ def check_aliases(bin):
 
 
 def install(project):
-    project = os.path.abspath(normpath(project))
-    bin = os.path.join(project, ".venv", "bin")
-    python = os.path.join(bin, "python")
+    python = venv_python(project)
+    bin = os.path.dirname(python)
     check_venv(project)
     config = load_config()
     listed = project_conf(config, project) is not None
@@ -489,8 +491,7 @@ def install(project):
 
 
 def uninstall(project):
-    project = os.path.abspath(normpath(project))
-    python = os.path.join(project, ".venv", "bin", "python")
+    python = venv_python(project)
     check_venv(project)
     try:
         stub = parse_stub(python)
@@ -505,7 +506,6 @@ def uninstall(project):
 
 
 def show(project):
-    project = os.path.abspath(normpath(project))
     conf = project_conf(load_config(), project)
     if conf is None:
         die(f"{project} is not listed in the config")
@@ -537,7 +537,7 @@ def start_error(project):
     # Not needed by --run.
     import subprocess
 
-    python = os.path.join(project, ".venv", "bin", "python")
+    python = venv_python(project)
     stub = parse_stub(python)
     launcher, script, real = stub["launcher"], stub["script"], stub["real"]
     again = "run venvcage install again"
@@ -656,7 +656,8 @@ def parse_cli():
     )
     args = parser.parse_args()
     COMMAND = args.command
-    PROJECT = getattr(args, "project", None)
+    if "project" in args:
+        PROJECT = os.path.abspath(normpath(args.project))
     INSTALL = getattr(args, "install", False)
 
 
