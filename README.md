@@ -11,44 +11,60 @@
 
 # venvcage
 
-Transparent filesystem sandboxing for Python virtual environments on Linux.
+A transparent filesystem sandbox for Python virtual environments on Linux.
 
-A Python dependency runs as you. The day one of them turns malicious (a
-hijacked release, a typosquat) it can read your SSH and GPG keys, your browser
-cookies, your other repos. venvcage doesn't try to detect that. It runs the
-project's virtualenv inside a [bubblewrap] sandbox, where the code can only
-see the project directory.
+Most Python projects use dependencies. They run with the same permissions as
+your own code. The day one of them turns malicious (a hijacked release, a
+typosquat), it can read your SSH and GPG keys, your browser cookies, your other
+repos, and send them to a remote server. This is known as a software
+**supply chain attack**.
 
-## How it works
+venvcage mitigates this risk by running the project's virtualenv inside a
+[bubblewrap] sandbox, **restricting filesystem access to the project
+directory**.
 
-It replaces `.venv/bin/python` with a launcher. Every way of starting the
-venv's Python goes through that file, so all of these are sandboxed, with no
-command prefix and nothing to remember:
+## Example
 
-```bash
-pytest
-python -m foo
-uv run pytest
-source .venv/bin/activate && python
-make test
+Take a project with a venv made by uv, activated as usual. Its Python can read
+your SSH key, like any other program of yours:
+
+```console
+$ cd ~/src/myproject
+$ source .venv/bin/activate
+$ python -c "print(open('/home/me/.ssh/id_rsa').readline())"
+-----BEGIN OPENSSH PRIVATE KEY-----
 ```
 
-Inside the sandbox:
+Once the venv is caged, the file is not there anymore:
 
-| Path                      | Access      |
-| ------------------------- | ----------- |
-| the project directory     | read-write  |
-| its `.venv`               | read-only   |
-| `/usr`, `/etc`            | read-only   |
-| home                      | its own     |
-| `/tmp`                    | private     |
-| D-Bus, keyring, ssh-agent | not there   |
-| other processes           | not visible |
-| network                   | open        |
+```console
+$ venvcage install .
+installed in /home/me/src/myproject
+$ python -c "print(open('/home/me/.ssh/id_rsa').readline())"
+FileNotFoundError: [Errno 2] No such file or directory: '/home/me/.ssh/id_rsa'
+```
+
+`venvcage install` replaces `.venv/bin/python` with a launcher, which starts
+the real interpreter inside the sandbox. Any command that uses the venv's
+Python goes through it (`pytest`, `black .`, `python3 -m foo`,
+`uv run pytest`), with no command prefix and nothing to remember.
+
+Inside the sandbox the code can access:
+
+- the project directory (read-write)
+- its `.venv` and `.git` (read-only)
+- system directories such as `/usr` and `/etc` (read-only)
+- the network
+
+Your home directory is replaced by one which belongs to the venv and starts
+empty, `/tmp` is private, and the usual D-Bus, keyring and SSH agent sockets
+are not exposed. Other processes on the machine are not visible either. A
+project that needs more than that says so in a
+[config file](docs/configuration.rst), which lives outside every project.
 
 ## Install
 
-Linux only. It needs Python 3.11+ and [bubblewrap]
+Linux only. It needs Python 3.11+, [uv] and [bubblewrap]
 (`sudo apt install bubblewrap`). venvcage is not on PyPI yet, install it from
 a checkout:
 
@@ -58,48 +74,23 @@ cd venvcage
 make install
 ```
 
-## Usage
-
-Install the launcher into the project's venv:
-
-```console
-$ venvcage install ~/src/myproject
-installed in /home/me/src/myproject
-```
-
-That's it:
-
-```console
-$ cd ~/src/myproject
-$ python -c "open('/home/me/.ssh/id_rsa')"
-FileNotFoundError: [Errno 2] No such file or directory: '/home/me/.ssh/id_rsa'
-```
-
-A project that needs more than its own directory says so in
-`~/.config/venvcage.conf`:
-
-```ini
-[~/src/myproject]
-ro = ~/src/otherproject
-rw = ~/.cache/myproject
-```
-
-## What it doesn't protect from
+## What it doesn't do
 
 The network is open, so code in the sandbox can still send out what it sees:
 the project's source, its `.env`, most of your environment variables.
 Installs (`uv sync`, `uv pip install`) run outside the sandbox. Only venvs
-made by uv are supported.
+made by uv are supported. The rest is in [Security](docs/security.rst).
 
 ## Documentation
 
-In [docs/](docs/):
-
 - [Install](docs/install.rst)
+- [Getting started](docs/getting-started.rst)
 - [Commands](docs/commands.rst)
 - [Configuration](docs/configuration.rst)
 - [Recipes](docs/recipes.rst)
-- [Security model](docs/security.rst)
+- [Performance](docs/performance.rst)
+- [Security](docs/security.rst)
 - [Similar projects](docs/alternatives.rst)
 
 [bubblewrap]: https://github.com/containers/bubblewrap
+[uv]: https://docs.astral.sh/uv/

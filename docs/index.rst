@@ -62,7 +62,7 @@ What the caged venv can see
 By default, the code inside the sandbox can access:
 
 - the project directory (read-write)
-- its ``.venv`` (read-only)
+- its ``.venv`` and ``.git`` (read-only)
 - system directories such as ``/usr`` and ``/etc`` (read-only)
 - the network
 
