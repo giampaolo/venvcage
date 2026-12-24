@@ -471,11 +471,32 @@ def venv_status(project):
     return "caged" if caged else "NOT caged"
 
 
-def read_stub(project):
+def write_stub(python, stub):
+    # Through a temp file: the venv always has a working python.
+    tmp = os.path.join(os.path.dirname(python), ".python.venvcage")
+    if os.path.lexists(tmp):
+        os.unlink(tmp)
+    with open(tmp, "x") as f:
+        f.write(stub)
+    os.chmod(tmp, 0o755)
+    os.replace(tmp, python)
+
+
+def stub_is(python, stub):
+    try:
+        with open(python, errors="replace") as f:
+            return f.read() == stub and os.access(python, os.X_OK)
+    except OSError:
+        return False
+
+
+def stub_inode(project):
     if venv_status(project) != "caged":
         return None
-    with open(venv_python(project), errors="replace") as f:
-        return f.read()
+    try:
+        return os.stat(venv_python(project)).st_ino
+    except OSError:
+        return None
 
 
 def check_python(python):
@@ -540,11 +561,8 @@ def install(project):
     if not listed:
         add_project(project)
     stub = f'#!/bin/sh\n{STUB_MARK}\nexec {shlex.join(cmd)} "$0" "$@"\n'
-    if read_stub(project) != stub:
-        os.unlink(python)
-        with open(python, "w") as f:
-            f.write(stub)
-        os.chmod(python, 0o755)
+    if os.path.islink(python) or not stub_is(python, stub):
+        write_stub(python, stub)
     print(f"{color('installed', GREEN, sys.stdout)} in {project}")
 
 
@@ -692,7 +710,7 @@ def sync():
     failed = False
     for key in keys:
         project = normpath(key)
-        before = read_stub(project)
+        before = stub_inode(project)
         # In a process of its own: a project which can't be caged
         # must not stop the others.
         ret = subprocess.run(
@@ -706,7 +724,7 @@ def sync():
             failed = True
         elif before is None:
             status = "caged"
-        elif read_stub(project) != before:
+        elif stub_inode(project) != before:
             status = "updated"
         else:
             status = "ok"

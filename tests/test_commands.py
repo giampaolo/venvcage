@@ -7,6 +7,8 @@ import subprocess
 import sys
 from unittest import mock
 
+import pytest
+
 import venvcage
 
 from . import CagedVenvTestCase
@@ -63,6 +65,16 @@ class TestInstall(CagedVenvTestCase):
         write(self.config, "\n\n")
         assert self.install().returncode == 0
         assert read(self.config) == "[~/my proj]\n"
+
+    def test_temp_file(self):
+        # The launcher is written to a temp file first. A symlink
+        # left at that path must not be followed.
+        secret = os.path.join(self.home, "secret")
+        bin = os.path.dirname(self.python)
+        os.symlink(secret, os.path.join(bin, ".python.venvcage"))
+        self.cage()
+        assert read(secret) == "x"
+        assert ".python.venvcage" not in os.listdir(bin)
 
     def test_install_again(self):
         self.cage()
@@ -248,7 +260,16 @@ class TestSync(CagedVenvTestCase):
         assert parse_rows(ret.stdout)[0] == [self.project, "ok"]
         assert os.stat(self.python).st_ino == inode
 
+    def test_not_executable_launcher(self):
+        self.cage()
+        os.chmod(self.python, 0o644)
+        ret = self.cmd("sync")
+        assert parse_rows(ret.stdout) == [[self.project, "updated"]]
+        assert self.py("print('ran')").stdout == "ran\n"
+
     def test_unreadable_launcher(self):
+        if os.geteuid() == 0:
+            pytest.skip("root can read any file")
         self.cage()
         self.write_config(f"[{self.project}]\n[~/gone]\n")
         os.chmod(self.python, 0)
@@ -263,6 +284,7 @@ class TestSync(CagedVenvTestCase):
         self.cage()
         assert self.cmd("uninstall", self.project).returncode == 0
         ret = self.cmd("sync")
+        assert ret.returncode == 0
         assert ret.stdout == ""
         assert os.path.islink(self.python)
 
