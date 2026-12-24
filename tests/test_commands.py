@@ -123,6 +123,16 @@ class TestInstall(CagedVenvTestCase):
         self.assert_refused(ret, f"no .venv in {inner}")
         assert os.path.islink(self.python)
 
+    def test_install_dry_run(self):
+        # What sync --dry-run runs for each project.
+        self.uv_python()
+        ret = self.cmd("install", "--dry-run", self.project)
+        assert ret.stdout == f"would install in {self.project}\n"
+        assert os.path.islink(self.python)
+        assert not os.path.exists(self.config)
+        bin = os.path.dirname(self.python)
+        assert not [x for x in os.listdir(bin) if x.startswith(".python")]
+
     def test_install_again(self):
         self.cage()
         stub = read(self.python)
@@ -335,6 +345,26 @@ class TestSync(CagedVenvTestCase):
         assert ret.stdout == ""
         assert os.path.islink(self.python)
 
+    def test_dry_run(self):
+        self.write_config(f"[{self.project}]\n[~/gone]\n")
+        ret = self.cmd("sync", "--dry-run")
+        assert ret.returncode == 1
+        gone = f"failed: no .venv in {self.home}/gone"
+        rows = [[self.project, "would cage"], ["~/gone", gone]]
+        assert parse_rows(ret.stdout) == rows
+        assert os.path.islink(self.python)
+
+        self.cage()
+        ret = self.cmd("sync", "--dry-run")
+        assert ret.returncode == 0
+        assert parse_rows(ret.stdout) == [[self.project, "ok"]]
+
+        os.chmod(self.python, 0o644)
+        ret = self.cmd("sync", "--dry-run")
+        assert ret.returncode == 1
+        assert parse_rows(ret.stdout) == [[self.project, "would update"]]
+        assert not os.access(self.python, os.X_OK)
+
     def test_stale_launcher(self):
         self.cage()
         stub = read(self.python)
@@ -377,6 +407,7 @@ class TestCompletion(VenvcageTestCase):
             "completion",
         ]
         assert self.complete(script, "venvcage", "li") == ["list"]
+        assert self.complete(script, "venvcage", "sync", "''") == ["--dry-run"]
         assert self.complete(script, "venvcage", "completion", "''") == [
             "bash",
             "--install",

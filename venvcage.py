@@ -21,6 +21,8 @@ _venvcage() {
         words="install uninstall sync list show check completion"
     elif [[ "${COMP_WORDS[1]}" = @(install|uninstall|show) ]]; then
         compopt -o dirnames
+    elif [ "${COMP_WORDS[1]}" = sync ]; then
+        words="--dry-run"
     elif [ "${COMP_WORDS[1]}" = completion ]; then
         words="bash --install"
     fi
@@ -52,6 +54,7 @@ CYAN = "36"
 COMMAND = None
 PROJECT = None
 INSTALL = False
+DRY_RUN = False
 
 
 # =====================================================================
@@ -573,10 +576,16 @@ def install(project):
         "--run",
         real,
     ]
+    stub = f'#!/bin/sh\n{STUB_MARK}\nexec {shlex.join(cmd)} "$0" "$@"\n'
+    stale = os.path.islink(python) or not stub_is(python, stub)
+    if DRY_RUN:
+        todo = stale or not listed
+        print(f"{'would install' if todo else 'up to date'} in {project}")
+        return
+
     if not listed:
         add_project(project)
-    stub = f'#!/bin/sh\n{STUB_MARK}\nexec {shlex.join(cmd)} "$0" "$@"\n'
-    if os.path.islink(python) or not stub_is(python, stub):
+    if stale:
         write_stub(python, stub)
     print(f"{color('installed', GREEN, sys.stdout)} in {project}")
 
@@ -626,6 +635,8 @@ def show(project):
 
 def print_row(key, width, status):
     code = GREEN if status in {"caged", "ok", "updated"} else RED
+    if status.startswith("would"):
+        code = YELLOW
     print(f"{key.ljust(width)}  {color(status, code, sys.stdout)}")
 
 
@@ -728,14 +739,17 @@ def sync():
         before = stub_inode(project)
         # In a process of its own: a project which can't be caged
         # must not stop the others.
-        ret = subprocess.run(
-            [sys.executable, os.path.abspath(__file__), "install", project],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        cmd = [sys.executable, os.path.abspath(__file__), "install", project]
+        if DRY_RUN:
+            cmd.append("--dry-run")
+        ret = subprocess.run(cmd, capture_output=True, text=True, check=False)
         if ret.returncode != 0:
             status = f"failed: {last_error(ret)}"
+            failed = True
+        elif DRY_RUN and ret.stdout.startswith("up to date"):
+            status = "ok"
+        elif DRY_RUN:
+            status = "would cage" if before is None else "would update"
             failed = True
         elif before is None:
             status = "caged"
@@ -779,22 +793,26 @@ def find_project():
 
 
 def parse_cli():
-    global COMMAND, PROJECT, INSTALL
+    global COMMAND, PROJECT, INSTALL, DRY_RUN
 
     import argparse
 
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     project_help = "default: the one around the current directory"
+    dry_help = "say what would be done, change nothing"
     cmd = sub.add_parser(
         "install", help="put the launcher in <project>/.venv/bin/python"
     )
     cmd.add_argument("project", nargs="?", help=project_help)
+    # For sync --dry-run.
+    cmd.add_argument("--dry-run", action="store_true", help=argparse.SUPPRESS)
     cmd = sub.add_parser(
         "uninstall", help="put the plain interpreter back in <project>"
     )
     cmd.add_argument("project", nargs="?", help=project_help)
-    sub.add_parser("sync", help="cage every project in the config")
+    cmd = sub.add_parser("sync", help="cage every project in the config")
+    cmd.add_argument("--dry-run", action="store_true", help=dry_help)
     sub.add_parser("list", help="show the projects in the config")
     cmd = sub.add_parser(
         "show", help="print the settings <project> ends up with"
@@ -812,6 +830,7 @@ def parse_cli():
         PROJECT = find_project() if args.project is None else args.project
         PROJECT = os.path.abspath(normpath(PROJECT))
     INSTALL = getattr(args, "install", False)
+    DRY_RUN = getattr(args, "dry_run", False)
 
 
 def main():

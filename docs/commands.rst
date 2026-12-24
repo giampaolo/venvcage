@@ -67,6 +67,18 @@ where it's stale:
 caged. To stop caging one, use ``venvcage uninstall``, which also takes it out
 of the config.
 
+With ``--dry-run`` it changes nothing, and says what it would do:
+
+.. code-block:: console
+
+    $ venvcage sync --dry-run
+    ~/src/myproject     ok
+    ~/src/otherproject  would cage
+    ~/src/monitor       would update
+
+The exit status is then 1 if a project is out of sync or can't be caged, and 0
+otherwise, which makes it usable in a script.
+
 ``list``
 -----------------
 
