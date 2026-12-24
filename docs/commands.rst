@@ -100,7 +100,7 @@ work and why:
     $ venvcage check
     ~/src/myproject     ok
     ~/src/otherproject  NOT caged
-    ~/src/monitor       failed: bwrap not found, install bubblewrap
+    ~/src/monitor       failed: the launcher's Python is gone (/usr/bin/python3.12), run venvcage install again
     warning: ~/src/monitor: ro = ~/dataa doesn't exist, it's skipped
 
 The warnings are the ones of ``venvcage show``, for all the projects. There is

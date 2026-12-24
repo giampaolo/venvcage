@@ -503,6 +503,17 @@ def start_error(project):
     import subprocess
 
     python = os.path.join(project, ".venv", "bin", "python")
+    with open(python, errors="replace") as f:
+        args = shlex.split(f.read().split("\n")[2])
+    launcher, script, real = args[1], args[4], args[6]
+    again = "run venvcage install again"
+    if not os.path.exists(launcher):
+        return f"the launcher's Python is gone ({tilde(launcher)}), {again}"
+    if not os.path.exists(script):
+        return f"venvcage.py is gone ({tilde(script)}), {again}"
+    if not os.path.exists(real):
+        return f"the venv's Python is gone ({tilde(real)}), recreate the venv"
+
     try:
         ret = subprocess.run(
             [python, "-c", "pass"],

@@ -583,6 +583,22 @@ class TestSandbox:
         assert ret.stdout.startswith(f"{self.project}  failed: ")
         assert ".venv/home is a symlink" in ret.stdout
 
+    def test_check_launcher_gone(self):
+        self.write_config(f"[{self.project}]\n")
+        self.install()
+        with open(self.python) as f:
+            stub = f.read()
+        launcher = os.path.realpath(sys.executable)
+        with open(self.python, "w") as f:
+            f.write(stub.replace(f"exec {launcher} ", "exec /gone/python3 "))
+        ret = self.check()
+        assert ret.returncode == 1
+        assert (
+            ret.stdout
+            == f"{self.project}  failed: the launcher's Python is gone"
+            " (/gone/python3), run venvcage install again\n"
+        )
+
     def test_list_broken_stub(self):
         self.write_config(f"[{self.project}]\n")
         self.install()
