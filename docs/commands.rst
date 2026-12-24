@@ -33,8 +33,9 @@ by uv, or because its interpreter would not be visible inside the sandbox.
     $ venvcage uninstall ~/src/myproject
     uninstalled from /home/me/src/myproject
 
-Puts the plain interpreter back. The project stays in the config file, so a
-later ``venvcage install`` finds its settings again.
+Puts the plain interpreter back, and removes the project's section from the
+config file. If the section had settings, they are printed, so they can be
+pasted back later.
 
 ``list``
 -----------------
@@ -49,10 +50,9 @@ Shows the projects in the config file, and the state of their venv:
     ~/src/oldproject    missing
     ~/src/another       broken
 
-``NOT caged`` is what you get after the venv was recreated, or after
-``venvcage uninstall``. ``missing`` means the project directory is not there
-anymore. ``broken`` means the launcher is there but can't be read: recreate the
-venv and install again.
+``NOT caged`` is what you get after the venv was recreated. ``missing`` means
+the project directory is not there anymore. ``broken`` means the launcher is
+there but can't be read: recreate the venv and install again.
 
 ``show``
 -----------------

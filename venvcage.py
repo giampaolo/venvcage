@@ -171,6 +171,43 @@ def add_project(project):
         f.write(f"{text}{sep}[{tilde(project)}]\n")
 
 
+def find_section(lines, project):
+    headers = [i for i, line in enumerate(lines) if line.startswith("[")]
+    for pos, start in enumerate(headers):
+        name = lines[start].strip()[1:-1]
+        if name != "defaults" and normpath(name) == project:
+            last = pos + 1 == len(headers)
+            return start, None if last else headers[pos + 1]
+    return None
+
+
+def remove_project(project):
+    path = config_path()
+    with open(path) as f:
+        lines = f.read().split("\n")
+    found = find_section(lines, project)
+    if found is None:
+        return None
+
+    start, end = found
+    # The comments right above a section go with it.
+    first = start
+    while first > 0 and lines[first - 1].startswith("#"):
+        first -= 1
+    if end is None:
+        end = len(lines)
+    else:
+        while lines[end - 1].startswith("#"):
+            end -= 1
+
+    text = "\n".join(lines[:first] + lines[end:])
+    while "\n\n\n" in text:
+        text = text.replace("\n\n\n", "\n\n")
+    with open(path, "w") as f:
+        f.write(text.strip("\n") + "\n" if text.strip() else "")
+    return "\n".join(lines[first:end]).strip("\n") + "\n"
+
+
 def resolve_paths(project, paths):
     # A relative path is inside the project.
     paths = [os.path.join(project, os.path.expanduser(p)) for p in paths]
@@ -501,17 +538,26 @@ def install(project):
 
 def uninstall(project):
     python = venv_python(project)
-    check_venv(project)
-    try:
-        stub = parse_stub(python)
-    except ValueError as err:
-        die(f"{err}, recreate the venv")
-    if stub is None:
+    listed = project_conf(load_config(), project) is not None
+    stub = None
+    # A listed project may have lost its venv, or its directory.
+    if not listed or os.path.isdir(os.path.join(project, ".venv")):
+        check_venv(project)
+        try:
+            stub = parse_stub(python)
+        except ValueError as err:
+            die(f"{err}, recreate the venv")
+    if stub is None and not listed:
         die(f"not installed in {project}")
 
-    os.unlink(python)
-    os.symlink(stub["real"], python)
+    if stub is not None:
+        os.unlink(python)
+        os.symlink(stub["real"], python)
     print(f"{color('uninstalled', GREEN, sys.stdout)} from {project}")
+    # Or venvcage sync would cage it again.
+    section = remove_project(project) if listed else None
+    if section and section.count("\n") > 1:
+        print(f"removed from the config:\n{section}", end="")
 
 
 def show(project):

@@ -113,17 +113,39 @@ class TestInstall(CagedVenvTestCase):
 
 class TestUninstall(CagedVenvTestCase):
     def test_uninstall(self):
-        self.write_config(f"[{self.project}]\n")
+        self.write_config("")
         real = os.readlink(self.python)
         ret = self.cmd("uninstall", self.project)
         self.assert_refused(ret, "not installed")
 
-        assert self.install().returncode == 0
-        assert self.cmd("uninstall", self.project).returncode == 0
+        self.cage()
+        ret = self.cmd("uninstall", self.project)
+        assert ret.stdout == f"uninstalled from {self.project}\n"
         assert os.readlink(self.python) == real
         code = f"import os; print(os.path.exists({self.home + '/secret'!r}))"
         assert self.py(code).stdout == "True\n"
-        assert f"[{self.project}]" in read(self.config)
+        assert self.project not in read(self.config)
+
+    def test_removes_section(self):
+        self.write_config("")
+        defaults = read(self.config)
+        other = "# Other.\n[~/other]\nrw = /x\n"
+        section = f"# Mine.\n[{self.project}]\nro = /sys\n"
+        self.write_config(f"\n{section}\n{other}")
+        assert self.install().returncode == 0
+
+        ret = self.cmd("uninstall", self.project)
+        assert ret.returncode == 0
+        assert ret.stdout.endswith(f"removed from the config:\n{section}")
+        assert read(self.config) == f"{defaults}\n{other}"
+
+    def test_not_caged(self):
+        # Listed in the config, with or without a venv.
+        self.write_config(f"[{self.project}]\n[~/gone]\n")
+        for project in (self.project, self.home + "/gone"):
+            with self.subTest(project=project):
+                assert self.cmd("uninstall", project).returncode == 0
+        assert "[" not in read(self.config).replace("[defaults]", "")
 
 
 class TestList(CagedVenvTestCase):

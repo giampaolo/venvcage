@@ -104,4 +104,5 @@ Remove the cage
     $ venvcage uninstall ~/src/myproject
     uninstalled from /home/me/src/myproject
 
-This puts the plain interpreter back. The project stays in the config file.
+This puts the plain interpreter back, and removes the project from the config
+file.
