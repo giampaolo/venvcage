@@ -117,6 +117,30 @@ class TestSandbox(CagedVenvTestCase):
         assert ret.returncode == 3
         assert os.path.exists(os.path.join(self.project, "made-inside"))
 
+    def test_host_pids(self):
+        # We look at the process running the tests, which is outside
+        # the sandbox. Its command line is readable, the rest is
+        # refused because of the user namespace.
+        self.cage("host_pids = true\n")
+        code = (
+            "import os\n"
+            f"proc = '/proc/{os.getpid()}/'\n"
+            "print(bool(open(proc + 'cmdline').read()))\n"
+            "funcs = {'environ': open, 'mem': open, 'cwd': os.readlink}\n"
+            "for name, func in funcs.items():\n"
+            "    try:\n"
+            "        func(proc + name)\n"
+            "    except PermissionError:\n"
+            "        print(name, 'refused')\n"
+        )
+        ret = self.py(code)
+        assert ret.stdout.split("\n")[:4] == [
+            "True",
+            "environ refused",
+            "mem refused",
+            "cwd refused",
+        ]
+
     def test_launcher_is_protected(self):
         self.cage()
         code = (
