@@ -320,6 +320,8 @@ def check():
                 status = "stale, run venvcage sync"
             else:
                 status = "ok"
+        else:
+            failed = True
         print_row(key, width, status)
         conf = project_conf(config, project)
         msgs += [f"{key}: {msg}" for msg in conf_warnings(project, conf)]

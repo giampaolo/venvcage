@@ -282,13 +282,23 @@ class TestShow(CagedVenvTestCase):
 class TestCheck(CagedVenvTestCase):
     def test_check(self):
         os.makedirs(os.path.join(self.home, "other", ".venv", "bin"))
-        self.cage("ro = /nonexistent\n[~/other]\n")
+        self.cage("ro = /nonexistent\n")
         ret = self.cmd("check")
         assert ret.returncode == 0
-        rows = [[self.project, "ok"], ["~/other", "NOT caged"]]
-        assert parse_rows(ret.stdout) == rows
+        assert parse_rows(ret.stdout) == [[self.project, "ok"]]
         warning = f"warning: {self.project}: ro = /nonexistent doesn't exist"
         assert warning + ", it's skipped" in ret.stderr.splitlines()
+
+    def test_check_not_caged(self):
+        os.makedirs(os.path.join(self.home, "other", ".venv", "bin"))
+        self.cage("[~/other]\n[~/gone]\n")
+        ret = self.cmd("check")
+        assert ret.returncode == 1
+        assert parse_rows(ret.stdout) == [
+            [self.project, "ok"],
+            ["~/other", "NOT caged"],
+            ["~/gone", "missing"],
+        ]
 
     def test_check_failed(self):
         self.cage()

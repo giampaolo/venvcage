@@ -164,7 +164,8 @@ work and why:
 The warnings are the ones of ``venvcage show``, for all the projects. There is
 one more about the machine, in case the kernel lets a caged program
 :doc:`type into your terminal <security>`. The exit status is 1 if a venv
-failed to start.
+failed to start, or if a project in the config is not caged (``NOT caged``,
+``broken`` or ``missing``).
 
 .. _clean:
 
