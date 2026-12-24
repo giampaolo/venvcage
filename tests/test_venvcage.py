@@ -6,6 +6,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unittest
+from unittest import mock
 
 import pytest
 
@@ -31,7 +33,37 @@ def parse_rows(stdout):
     return [[key, status.strip()] for key, status in rows]
 
 
-class TestConfig:
+class VenvcageTestCase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.env = dict(os.environ)
+
+    def cmd(self, *args, cwd=None):
+        return subprocess.run(
+            [*VENVCAGE_CMD, *args],
+            env=self.env,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def assert_refused(self, ret, msg):
+        assert ret.returncode == 1
+        assert ret.stdout == ""
+        assert msg in ret.stderr
+
+    def assert_read_only(self, ret):
+        assert "Read-only file system" in ret.stderr
+
+
+class TestConfig(VenvcageTestCase):
+    def setUp(self):
+        super().setUp()
+        env = mock.patch.dict(os.environ, XDG_CONFIG_HOME=self.tmp)
+        self.enterContext(env)
+
     def test_project_conf(self):
         config = {
             "defaults": {"ro": ["/opt/tools"], "confined_by": ["foo"]},
@@ -75,22 +107,12 @@ class TestConfig:
         }
 
     def load(self, text=None):
-        tmp = tempfile.mkdtemp()
-        old = os.environ.get("XDG_CONFIG_HOME")
-        os.environ["XDG_CONFIG_HOME"] = tmp
-        try:
-            if text is not None:
-                write(venvcage.config_path(), text)
-            else:
-                assert venvcage.load_config() == {}
-                venvcage.add_project("/p/proj")
-            return venvcage.load_config()
-        finally:
-            shutil.rmtree(tmp)
-            if old is None:
-                del os.environ["XDG_CONFIG_HOME"]
-            else:
-                os.environ["XDG_CONFIG_HOME"] = old
+        if text is not None:
+            write(venvcage.config_path(), text)
+        else:
+            assert venvcage.load_config() == {}
+            venvcage.add_project("/p/proj")
+        return venvcage.load_config()
 
     def test_no_config_file(self):
         assert self.load() == {"/p/proj": {}}
@@ -137,22 +159,18 @@ class TTY(io.StringIO):
         return True
 
 
-class TestColor:
+class TestColor(VenvcageTestCase):
     def test_color(self):
-        old = os.environ.pop("NO_COLOR", None)
-        try:
-            red = venvcage.color("x", venvcage.RED, TTY())
-            assert red == "\033[31mx\033[0m"
-            assert venvcage.color("x", venvcage.RED, io.StringIO()) == "x"
-            os.environ["NO_COLOR"] = "1"
-            assert venvcage.color("x", venvcage.RED, TTY()) == "x"
-        finally:
-            del os.environ["NO_COLOR"]
-            if old is not None:
-                os.environ["NO_COLOR"] = old
+        self.enterContext(mock.patch.dict(os.environ))
+        os.environ.pop("NO_COLOR", None)
+        red = venvcage.color("x", venvcage.RED, TTY())
+        assert red == "\033[31mx\033[0m"
+        assert venvcage.color("x", venvcage.RED, io.StringIO()) == "x"
+        os.environ["NO_COLOR"] = "1"
+        assert venvcage.color("x", venvcage.RED, TTY()) == "x"
 
 
-class TestAppArmor:
+class TestAppArmor(VenvcageTestCase):
     def test_parse_label(self):
         parse = venvcage.parse_apparmor_label
         assert parse("unconfined") == ["unconfined"]
@@ -162,9 +180,9 @@ class TestAppArmor:
         assert parse("foo//&bar (mixed)") == []
 
 
-class TestBwrapArgs:
-    def setup_method(self):
-        self.tmp = tempfile.mkdtemp()
+class TestBwrapArgs(VenvcageTestCase):
+    def setUp(self):
+        super().setUp()
         self.project = os.path.join(self.tmp, "proj")
         self.extra = os.path.join(self.tmp, "extra")
         bin = os.path.join(self.project, ".venv", "bin")
@@ -173,9 +191,6 @@ class TestBwrapArgs:
         for name in ("python", "pytest"):
             write(os.path.join(bin, name), "")
         os.symlink("python", os.path.join(bin, "python3"))
-
-    def teardown_method(self):
-        shutil.rmtree(self.tmp)
 
     def pairs(self, args, flag):
         return [
@@ -240,9 +255,9 @@ def can_sandbox():
 
 
 @pytest.mark.skipif(not can_sandbox(), reason="bwrap can't run here")
-class TestSandbox:
-    def setup_method(self):
-        self.tmp = tempfile.mkdtemp()
+class TestSandbox(VenvcageTestCase):
+    def setUp(self):
+        super().setUp()
         self.home = os.path.join(self.tmp, "home")
         self.project = os.path.join(self.home, "my proj")
         os.makedirs(os.path.join(self.home, ".config"))
@@ -265,12 +280,9 @@ class TestSandbox:
         os.symlink(real, self.python)
         os.symlink("python", self.python + "3")
         self.config = os.path.join(self.home, ".config", "venvcage.conf")
-        self.env = dict(os.environ, HOME=self.home)
+        self.env["HOME"] = self.home
         self.env.pop("XDG_CONFIG_HOME", None)
         self.env.pop("PYTHONPYCACHEPREFIX", None)
-
-    def teardown_method(self):
-        shutil.rmtree(self.tmp)
 
     def write_config(self, text):
         # The interpreter running the tests may live outside /usr.
@@ -278,16 +290,6 @@ class TestSandbox:
         ro = [prefix, os.path.realpath(prefix)]
         defaults = f"[defaults]\nro = {ro[0]}\n     {ro[1]}\n"
         write(self.config, defaults + text)
-
-    def cmd(self, *args, cwd=None):
-        return subprocess.run(
-            [*VENVCAGE_CMD, *args],
-            env=self.env,
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
 
     def install(self):
         return self.cmd("install", self.project)
@@ -356,7 +358,7 @@ class TestSandbox:
         self.write_config(f"[{self.project}]\n")
         assert self.install().returncode == 0
         ret = self.py("open('.git/f', 'w')")
-        assert "Read-only file system" in ret.stderr
+        self.assert_read_only(ret)
         code = "import os; print(os.environ.get('MY_TOKEN'))"
         assert self.py(code).stdout == "None\n"
 
@@ -387,9 +389,7 @@ class TestSandbox:
         assert self.install().returncode == 0
         os.symlink(self.home, self.project + "/.venv/home")
         ret = self.py("import os; print(os.listdir(os.path.expanduser('~')))")
-        assert ret.returncode == 1
-        assert ret.stdout == ""
-        assert ".venv/home is a symlink" in ret.stderr
+        self.assert_refused(ret, ".venv/home is a symlink")
 
     def test_home_not_persistent(self):
         self.write_config(f"[{self.project}]\npersistent_home = false\n")
@@ -423,18 +423,14 @@ class TestSandbox:
         assert self.install().returncode == 0
         self.write_config(f"[{self.project}]\nrw = {repo}\n")
         ret = self.py("print('ran')")
-        assert ret.returncode == 1
-        assert ret.stdout == ""
-        assert "venvcage.py would be writable" in ret.stderr
+        self.assert_refused(ret, "venvcage.py would be writable")
 
     def test_writable_config_refused(self):
         self.write_config(f"[{self.project}]\n")
         assert self.install().returncode == 0
         self.write_config(f"[{self.project}]\nrw = {self.home}/.config\n")
         ret = self.py("print('ran')")
-        assert ret.returncode == 1
-        assert ret.stdout == ""
-        assert "venvcage.conf would be writable" in ret.stderr
+        self.assert_refused(ret, "venvcage.conf would be writable")
 
     def test_bwrap_not_from_path(self):
         self.write_config("")
@@ -501,9 +497,7 @@ class TestSandbox:
         self.install()
         self.write_config("")
         ret = self.py("print('ran')")
-        assert ret.returncode == 1
-        assert ret.stdout == ""
-        assert "not listed" in ret.stderr
+        self.assert_refused(ret, "not listed")
 
     def test_list(self):
         other = os.path.join(self.home, "other")
@@ -595,17 +589,14 @@ class TestSandbox:
         for path in (self.project, self.home, venv + "/lib", link):
             self.write_config(f"[{self.project}]\nrw = {path}\n")
             ret = self.install()
-            assert ret.returncode == 1
-            assert "rw" in ret.stderr
+            self.assert_refused(ret, "rw")
             assert os.path.islink(self.python)
 
         self.write_config(f"[{self.project}]\n")
         self.install()
         self.write_config(f"[{self.project}]\nro = {self.home}\n")
         ret = self.py("print('ran')")
-        assert ret.returncode == 1
-        assert ret.stdout == ""
-        assert "ro" in ret.stderr
+        self.assert_refused(ret, "ro")
 
     def test_nested_binds(self):
         # A path inside another keeps its own mode.
@@ -620,10 +611,10 @@ class TestSandbox:
 
         code = "open({!r} + '/f', 'w'); print('wrote')"
         ret = self.py(code.format(self.home + "/data/secret"))
-        assert "Read-only file system" in ret.stderr
+        self.assert_read_only(ret)
         assert self.py(code.format(self.home + "/data")).stdout == "wrote\n"
         ret = self.py(code.format(self.home + "/docs"))
-        assert "Read-only file system" in ret.stderr
+        self.assert_read_only(ret)
         ret = self.py(code.format(self.home + "/docs/out"))
         assert ret.stdout == "wrote\n"
 
@@ -633,7 +624,7 @@ class TestSandbox:
         self.write_config(f"[{self.project}]\nro = locked\n")
         assert self.install().returncode == 0
         ret = self.py("open('locked/f', 'w')")
-        assert "Read-only file system" in ret.stderr
+        self.assert_read_only(ret)
 
     def test_bind_through_symlink_refused(self):
         path = os.path.join(self.project, "later")
@@ -644,9 +635,7 @@ class TestSandbox:
         os.symlink(os.path.relpath("/dev/shm", self.project), path)
         with tempfile.NamedTemporaryFile(dir="/dev/shm") as f:
             ret = self.py(f"import os; print(os.path.exists({f.name!r}))")
-        assert ret.returncode == 1
-        assert ret.stdout == ""
-        assert "symlink" in ret.stderr
+        self.assert_refused(ret, "symlink")
 
     def test_stdlib_layout_refused(self):
         self.write_config(f"[{self.project}]\n")
@@ -654,8 +643,7 @@ class TestSandbox:
         shutil.rmtree(bin)
         shutil.copytree(self.stdlib_layout, bin, symlinks=True)
         ret = self.install()
-        assert ret.returncode == 1
-        assert "layout" in ret.stderr
+        self.assert_refused(ret, "layout")
         assert os.path.islink(self.python)
 
     def test_interpreter_not_visible(self):
@@ -663,8 +651,7 @@ class TestSandbox:
         os.unlink(self.python)
         os.symlink(os.path.join(self.home, "secret"), self.python)
         ret = self.install()
-        assert ret.returncode == 1
-        assert "visible" in ret.stderr
+        self.assert_refused(ret, "visible")
         assert os.path.islink(self.python)
 
     def test_symlinked_venv_refused(self):
@@ -673,8 +660,7 @@ class TestSandbox:
         os.rename(venv, venv + ".real")
         os.symlink(".venv.real", venv)
         ret = self.install()
-        assert ret.returncode == 1
-        assert "symlink" in ret.stderr
+        self.assert_refused(ret, "symlink")
         assert os.path.islink(self.python)
 
     def test_venv_swapped_for_symlink(self):
@@ -684,9 +670,7 @@ class TestSandbox:
         os.rename(venv, venv + ".real")
         os.symlink(".venv.real", venv)
         ret = self.py("print('ran')")
-        assert ret.returncode == 1
-        assert ret.stdout == ""
-        assert "symlink" in ret.stderr
+        self.assert_refused(ret, "symlink")
 
     def test_install_again(self):
         self.write_config(f"[{self.project}]\n")
@@ -704,8 +688,7 @@ class TestSandbox:
         self.write_config(f"[{self.project}]\n")
         real = os.readlink(self.python)
         ret = self.cmd("uninstall", self.project)
-        assert ret.returncode == 1
-        assert "not installed" in ret.stderr
+        self.assert_refused(ret, "not installed")
 
         self.install()
         assert self.cmd("uninstall", self.project).returncode == 0
@@ -723,13 +706,7 @@ class TestSandbox:
         assert not os.path.exists(self.config)
 
 
-class TestCompletion:
-    def setup_method(self):
-        self.tmp = tempfile.mkdtemp()
-
-    def teardown_method(self):
-        shutil.rmtree(self.tmp)
-
+class TestCompletion(VenvcageTestCase):
     def complete(self, script, *words):
         code = (
             f"source {script}\n"
@@ -744,13 +721,8 @@ class TestCompletion:
         return ret.stdout.split()
 
     def test_install(self):
-        ret = subprocess.run(
-            [*VENVCAGE_CMD, "completion", "bash", "--install"],
-            env=dict(os.environ, XDG_DATA_HOME=self.tmp),
-            capture_output=True,
-            text=True,
-            check=True,
-        )
+        self.env["XDG_DATA_HOME"] = self.tmp
+        ret = self.cmd("completion", "bash", "--install")
         script = os.path.join(
             self.tmp, "bash-completion", "completions", "venvcage"
         )
