@@ -6,8 +6,8 @@ import tempfile
 
 import pytest
 
-from venvcage import cli
 from venvcage import launcher
+from venvcage.stub import STUB_MARK
 
 from . import REAL_PYTHON
 from . import CagedVenvTestCase
@@ -128,7 +128,7 @@ class TestSandbox(CagedVenvTestCase):
             "        print('refused')\n"
         )
         assert self.py(code).stdout.split() == ["refused", "refused"]
-        assert read(self.python).split("\n")[1] == cli.STUB_MARK
+        assert read(self.python).split("\n")[1] == STUB_MARK
 
     def test_venvcage_moved(self):
         self.cage()

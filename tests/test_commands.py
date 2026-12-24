@@ -11,8 +11,9 @@ from unittest import mock
 import pytest
 
 import venvcage
-from venvcage import cli
+import venvcage.stub
 from venvcage import launcher
+from venvcage.stub import STUB_MARK
 
 from . import VENVCAGE_CMD
 from . import CagedVenvTestCase
@@ -80,7 +81,7 @@ class TestInstall(CagedVenvTestCase):
         python = os.path.join(self.tmp, "bin", "python")
         os.makedirs(os.path.join(python, "sub"))
         with pytest.raises(IsADirectoryError):
-            cli.write_stub(python, "x")
+            venvcage.stub.write(python, "x")
         assert os.listdir(os.path.dirname(python)) == ["python"]
         assert os.listdir(python) == ["sub"]
 
@@ -244,7 +245,7 @@ class TestList(CagedVenvTestCase):
 
     def test_list_broken_stub(self):
         self.cage()
-        write(self.python, f"#!/bin/sh\n{cli.STUB_MARK}\nexec nothing\n")
+        write(self.python, f"#!/bin/sh\n{STUB_MARK}\nexec nothing\n")
         ret = self.cmd("list")
         assert ret.returncode == 0
         assert ret.stdout.split("  ", 1) == [self.project, "broken\n"]
@@ -330,7 +331,7 @@ class TestSync(CagedVenvTestCase):
         rows = [[self.project, "caged"], ["~/gone", gone]]
         assert parse_rows(ret.stdout) == rows
         assert self.py("print('ran')").stdout == "ran\n"
-        assert read(self.python).split("\n")[1] == cli.STUB_MARK
+        assert read(self.python).split("\n")[1] == STUB_MARK
 
         inode = os.stat(self.python).st_ino
         ret = self.cmd("sync")
