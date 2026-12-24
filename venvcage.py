@@ -524,13 +524,16 @@ def show(project):
         warn(msg)
 
 
+def print_row(key, width, status):
+    code = GREEN if status in {"caged", "ok"} else RED
+    print(f"{key.ljust(width)}  {color(status, code, sys.stdout)}")
+
+
 def list_projects():
     keys = [key for key in load_config() if key != "defaults"]
     width = max([len(key) for key in keys], default=0)
     for key in keys:
-        status = venv_status(normpath(key))
-        code = GREEN if status == "caged" else RED
-        print(f"{key.ljust(width)}  {color(status, code, sys.stdout)}")
+        print_row(key, width, venv_status(normpath(key)))
 
 
 def start_error(project):
@@ -596,13 +599,13 @@ def check():
             error = start_error(project)
             status = f"failed: {error}" if error else "ok"
             failed = failed or bool(error)
-        code = GREEN if status == "ok" else RED
-        print(f"{key.ljust(width)}  {color(status, code, sys.stdout)}")
+        print_row(key, width, status)
         conf = project_conf(config, project)
         msgs += [f"{key}: {msg}" for msg in conf_warnings(project, conf)]
 
-    if terminal_warning():
-        msgs.append(terminal_warning())
+    msg = terminal_warning()
+    if msg:
+        msgs.append(msg)
     for msg in msgs:
         warn(msg)
     if failed:
