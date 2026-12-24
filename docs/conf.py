@@ -5,19 +5,18 @@ https://www.sphinx-doc.org/en/master/usage/configuration.html
 """
 
 import pathlib
+import re
 import time
-import tomllib
 
 _HERE = pathlib.Path(__file__).resolve().parent
 _ROOT_DIR = _HERE.parent
 
-with open(_ROOT_DIR / "pyproject.toml", "rb") as f:
-    _PYPROJECT = tomllib.load(f)["project"]
+_SOURCE = (_ROOT_DIR / "venvcage.py").read_text()
 
 PROJECT_NAME = "venvcage"
 AUTHOR = "Giampaolo Rodola"
 THIS_YEAR = time.strftime("%Y")
-VERSION = _PYPROJECT["version"]
+VERSION = re.search(r'^__version__ = "(.+)"$', _SOURCE, re.MULTILINE).group(1)
 GITHUB_URL = "https://github.com/giampaolo/venvcage"
 
 # =====================================================================
