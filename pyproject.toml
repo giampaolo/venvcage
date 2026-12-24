@@ -68,6 +68,9 @@ docs = [
 [tool.setuptools]
 packages = ["venvcage"]
 
+[tool.setuptools.package-data]
+venvcage = ["completion.bash"]
+
 [tool.setuptools.dynamic]
 version = { attr = "venvcage.__version__" }
 

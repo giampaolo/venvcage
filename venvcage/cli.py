@@ -51,45 +51,7 @@ fi
 exec {python} -I -S {script} --run {real} "$0" "$@"
 """
 
-COMPLETION = """\
-_venvcage() {
-    local cur=${COMP_WORDS[COMP_CWORD]}
-    local words=
-    if [ "$COMP_CWORD" -eq 1 ]; then
-        words="install uninstall sync list show check clean"
-        words+=" run shell completion"
-    elif [[ "${COMP_WORDS[1]}" = @(install|uninstall|show) ]]; then
-        compopt -o dirnames
-    elif [ "${COMP_WORDS[1]}" = clean ]; then
-        words="--all"
-        compopt -o dirnames
-    elif [[ "${COMP_WORDS[1]}" = @(run|shell) ]]; then
-        local cmd=${COMP_WORDS[1]}
-        local first=2
-        if [ "${COMP_WORDS[2]}" = --project ]; then
-            first=4
-        fi
-        if [ "$COMP_CWORD" -eq 3 ] && [ "$first" -eq 4 ]; then
-            compopt -o dirnames
-        elif [ "$COMP_CWORD" -ne 2 ] && [ "$cmd" = shell ]; then
-            :
-        elif [ "$cmd" = run ] && [ "$COMP_CWORD" -gt "$first" ]; then
-            compopt -o default
-        elif [ "$cmd" = shell ] || [[ "$cur" = -* ]]; then
-            words="--project"
-        else
-            mapfile -t COMPREPLY < <(compgen -c -- "$cur")
-            return
-        fi
-    elif [ "${COMP_WORDS[1]}" = sync ]; then
-        words="--dry-run"
-    elif [ "${COMP_WORDS[1]}" = completion ]; then
-        words="bash --install"
-    fi
-    mapfile -t COMPREPLY < <(compgen -W "$words" -- "$cur")
-}
-complete -F _venvcage venvcage
-"""
+COMPLETION = os.path.join(os.path.dirname(__file__), "completion.bash")
 
 COMMAND = None
 PROJECT = None
@@ -638,8 +600,10 @@ def clean(project):
 
 
 def completion():
+    with open(COMPLETION) as f:
+        script = f.read()
     if not INSTALL:
-        print(COMPLETION, end="")
+        print(script, end="")
         return
 
     # Bash loads it from here the first time Tab is pressed.
@@ -647,7 +611,7 @@ def completion():
     path = os.path.join(base, "bash-completion", "completions", "venvcage")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
-        f.write(COMPLETION)
+        f.write(script)
     print(f"wrote {path}")
 
 
