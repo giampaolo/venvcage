@@ -124,7 +124,7 @@ class TestConfig(VenvcageTestCase):
     def test_bad_config(self):
         bad = ("[p]\nfoo = 1\n", "[p]\nhost_pids = maybe\n", "ro = /x\n")
         for text in bad:
-            with pytest.raises(SystemExit):
+            with self.subTest(text=text), pytest.raises(SystemExit):
                 self.load(text)
 
     def test_bad_config_message(self):
@@ -135,12 +135,13 @@ class TestConfig(VenvcageTestCase):
             "[p]\nro = 1\nro = 2\n": "line 3: ro is there twice in [p]",
         }
         for text, msg in bad.items():
-            stderr = io.StringIO()
-            with contextlib.redirect_stderr(stderr):
-                with pytest.raises(SystemExit):
-                    self.load(text)
-            assert stderr.getvalue().endswith(f"venvcage.conf: {msg}\n")
-            assert stderr.getvalue().count("\n") == 1
+            with self.subTest(text=text):
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr):
+                    with pytest.raises(SystemExit):
+                        self.load(text)
+                assert stderr.getvalue().endswith(f"venvcage.conf: {msg}\n")
+                assert stderr.getvalue().count("\n") == 1
 
 
 class TestEnv(VenvcageTestCase):
@@ -197,26 +198,23 @@ class TestBwrapArgs(VenvcageTestCase):
             (args[i + 1], args[i + 2]) for i, a in enumerate(args) if a == flag
         ]
 
+    def bwrap_args(self, conf, home, pycache=None):
+        return venvcage.bwrap_args(
+            self.project, REAL_PYTHON, conf, home, "/", pycache
+        )
+
     def test_host_pids(self):
         conf = {"ro": [], "rw": [], **venvcage.CONFIG_BOOLS}
-        args = venvcage.bwrap_args(
-            self.project, REAL_PYTHON, conf, self.tmp, "/", None
-        )
-        assert "--unshare-pid" in args
+        assert "--unshare-pid" in self.bwrap_args(conf, self.tmp)
         conf["host_pids"] = True
-        args = venvcage.bwrap_args(
-            self.project, REAL_PYTHON, conf, self.tmp, "/", None
-        )
-        assert "--unshare-pid" not in args
+        assert "--unshare-pid" not in self.bwrap_args(conf, self.tmp)
 
     def test_binds(self):
         p = self.project
         pycache = os.path.join(self.tmp, "pyc")
         conf = {"ro": [self.extra, "/nonexistent"], "rw": []}
         conf.update(venvcage.CONFIG_BOOLS)
-        args = venvcage.bwrap_args(
-            p, REAL_PYTHON, conf, "/home/x", "/", pycache
-        )
+        args = self.bwrap_args(conf, "/home/x", pycache)
         ro = self.pairs(args, "--ro-bind")
         rw = self.pairs(args, "--bind")
         assert ("/usr", "/usr") in ro
@@ -263,20 +261,22 @@ class CagedVenvTestCase(VenvcageTestCase):
         os.makedirs(os.path.join(self.home, ".config"))
         os.makedirs(self.project)
         write(os.path.join(self.home, "secret"), "x")
-        venv = os.path.join(self.project, ".venv")
+        self.venv = os.path.join(self.project, ".venv")
         # Not sys.executable: it may be a venv the sandbox can't see.
         base = os.path.realpath(sys.executable)
-        subprocess.run([base, "-m", "venv", "--without-pip", venv], check=True)
-        self.python = os.path.join(venv, "bin", "python")
+        subprocess.run(
+            [base, "-m", "venv", "--without-pip", self.venv], check=True
+        )
+        self.python = os.path.join(self.venv, "bin", "python")
         self.stdlib_layout = os.path.join(self.tmp, "stdlib-bin")
         shutil.copytree(
-            os.path.join(venv, "bin"), self.stdlib_layout, symlinks=True
+            os.path.join(self.venv, "bin"), self.stdlib_layout, symlinks=True
         )
         # Same layout as a venv made by uv.
         real = os.path.realpath(self.python)
-        for name in os.listdir(os.path.join(venv, "bin")):
+        for name in os.listdir(os.path.join(self.venv, "bin")):
             if "thon" in name:
-                os.unlink(os.path.join(venv, "bin", name))
+                os.unlink(os.path.join(self.venv, "bin", name))
         os.symlink(real, self.python)
         os.symlink("python", self.python + "3")
         self.config = os.path.join(self.home, ".config", "venvcage.conf")
@@ -364,8 +364,7 @@ class TestSandbox(CagedVenvTestCase):
         secret = os.path.join(self.home, "secret")
         code = f"import sys; print(sys.prefix); print(open({secret!r}).read())"
         ret = self.py(code)
-        venv = os.path.dirname(os.path.dirname(self.python))
-        assert ret.stdout.split("\n")[:2] == [venv, "x"]
+        assert ret.stdout.split("\n")[:2] == [self.venv, "x"]
 
     def test_secret_env_dropped(self):
         self.env.update(
@@ -429,15 +428,15 @@ class TestSandbox(CagedVenvTestCase):
 
     def test_pycache(self):
         # .venv is read-only: the .pyc files go in the sandbox's home.
-        venv = os.path.join(self.project, ".venv")
-        site = glob.glob(os.path.join(venv, "lib", "*", "site-packages"))[0]
+        pattern = os.path.join(self.venv, "lib", "*", "site-packages")
+        site = glob.glob(pattern)[0]
         write(os.path.join(site, "somepkg.py"), "x = 1\n")
         self.cage()
 
         prefix = self.home + "/.cache/pycache"
         code = "import sys, somepkg; print(sys.pycache_prefix)"
         assert self.py(code).stdout == prefix + "\n"
-        saved = venv + "/home/.cache/pycache" + site
+        saved = self.venv + "/home/.cache/pycache" + site
         assert glob.glob(saved + "/somepkg.*.pyc")
 
     def test_nested_binds(self):
@@ -466,14 +465,14 @@ class TestSandbox(CagedVenvTestCase):
         self.assert_read_only(ret)
 
     def test_bind_over_venv_refused(self):
-        venv = os.path.dirname(os.path.dirname(self.python))
         link = os.path.join(self.home, "link")
         os.symlink(self.project, link)
-        for path in (self.project, self.home, venv + "/lib", link):
-            self.write_config(f"[{self.project}]\nrw = {path}\n")
-            ret = self.install()
-            self.assert_refused(ret, "rw")
-            assert os.path.islink(self.python)
+        for path in (self.project, self.home, self.venv + "/lib", link):
+            with self.subTest(path=path):
+                self.write_config(f"[{self.project}]\nrw = {path}\n")
+                ret = self.install()
+                self.assert_refused(ret, "rw")
+                assert os.path.islink(self.python)
 
         self.cage()
         self.write_config(f"[{self.project}]\nro = {self.home}\n")
@@ -505,9 +504,8 @@ class TestSandbox(CagedVenvTestCase):
 
     def test_venv_swapped_for_symlink(self):
         self.cage()
-        venv = os.path.dirname(os.path.dirname(self.python))
-        os.rename(venv, venv + ".real")
-        os.symlink(".venv.real", venv)
+        os.rename(self.venv, self.venv + ".real")
+        os.symlink(".venv.real", self.venv)
         ret = self.py("print('ran')")
         self.assert_refused(ret, "symlink")
 
@@ -574,9 +572,8 @@ class TestCommands(CagedVenvTestCase):
 
     def test_symlinked_venv_refused(self):
         self.write_config(f"[{self.project}]\n")
-        venv = os.path.dirname(os.path.dirname(self.python))
-        os.rename(venv, venv + ".real")
-        os.symlink(".venv.real", venv)
+        os.rename(self.venv, self.venv + ".real")
+        os.symlink(".venv.real", self.venv)
         ret = self.install()
         self.assert_refused(ret, "symlink")
         assert os.path.islink(self.python)
@@ -584,9 +581,11 @@ class TestCommands(CagedVenvTestCase):
     def test_no_venv(self):
         os.mkdir(os.path.join(self.tmp, "empty"))
         for name in ("install", "uninstall"):
-            ret = self.cmd(name, "empty", cwd=self.tmp)
-            assert ret.returncode == 1
-            assert ret.stderr == f"venvcage: no .venv in {self.tmp}/empty\n"
+            with self.subTest(name=name):
+                ret = self.cmd(name, "empty", cwd=self.tmp)
+                assert ret.returncode == 1
+                msg = f"venvcage: no .venv in {self.tmp}/empty\n"
+                assert ret.stderr == msg
         assert not os.path.exists(self.config)
 
     def test_uninstall(self):
