@@ -191,6 +191,15 @@ class TestInstall(CagedVenvTestCase):
         self.assert_refused(ret, "symlink")
         assert os.path.islink(self.python)
 
+    def test_line_break_in_name(self):
+        # The name would add a key to the section of another project.
+        project = os.path.join(self.home, "a]\nhost_pids = true\n[b")
+        os.rename(self.project, project)
+        ret = self.cmd("install", project)
+        self.assert_refused(ret, "line break")
+        assert not os.path.exists(self.config)
+        assert os.path.islink(os.path.join(project, ".venv", "bin", "python"))
+
     def test_no_venv(self):
         os.mkdir(os.path.join(self.tmp, "empty"))
         for name in ("install", "uninstall"):

@@ -148,6 +148,12 @@ def check_aliases(bin):
             die(f"unsupported venv layout: {path} is not a symlink to python")
 
 
+def check_name(project):
+    # The path becomes a section header in the config.
+    if "\n" in project or "\r" in project:
+        die(f"{project!r} has a line break in its name")
+
+
 def check_visible(real, conf):
     visible = ["/usr", *conf["ro"], *conf["rw"]]
     if not any(real.startswith(path + "/") for path in visible):
@@ -166,6 +172,7 @@ def install(project):
     python = stub.venv_python(project)
     bin = os.path.dirname(python)
     find_bwrap()
+    check_name(project)
     check_venv(project)
     config = load_config()
     listed = project_conf(config, project) is not None
