@@ -495,6 +495,44 @@ class TestSandbox:
             ["~/gone", "missing"],
         ]
 
+    def test_show(self):
+        self.write_config(f"[{self.project}]\nro = /sys\nhost_pids = true\n")
+        ret = subprocess.run(
+            [sys.executable, venvcage.__file__, "show", self.project],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        lines = ret.stdout.splitlines()
+        assert lines[0] == "[~/my proj]"
+        assert "ro = ~/.cache/uv" in lines
+        assert "     ~/my proj/.git" in lines
+        assert "     /sys" in lines
+        assert "rw =" in lines
+        assert "drop_env = *TOKEN*" in lines
+        assert lines[-2:] == ["host_pids = true", "persistent_home = true"]
+
+    def test_show_warnings(self):
+        self.write_config(
+            f"[{self.project}]\n"
+            "ro = ~/.cache/uv\n     /nonexistent\n     /usr/share\n"
+            "rw = /usr/share\n"
+        )
+        ret = subprocess.run(
+            [sys.executable, venvcage.__file__, "show", self.project],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert ret.stdout.count("~/.cache/uv") == 1
+        assert ret.stderr.splitlines() == [
+            "warning: ro = ~/.cache/uv is built in, no need to list it",
+            "warning: ro = /nonexistent doesn't exist, it's skipped",
+            "warning: /usr/share is both ro and rw, it's read-only",
+        ]
+
     def test_list_broken_stub(self):
         self.write_config(f"[{self.project}]\n")
         self.install()
@@ -696,6 +734,7 @@ class TestCompletion:
             "install",
             "uninstall",
             "list",
+            "show",
             "completion",
         ]
         assert self.complete(script, "venvcage", "li") == ["list"]

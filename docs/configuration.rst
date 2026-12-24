@@ -58,6 +58,8 @@ which are caged already. To turn one off:
     # An empty home at every start.
     persistent_home = false
 
+``venvcage show <project>`` prints what a project ends up with.
+
 Sections
 --------
 

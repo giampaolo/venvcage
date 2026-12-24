@@ -18,8 +18,8 @@ _venvcage() {
     local cur=${COMP_WORDS[COMP_CWORD]}
     local words=
     if [ "$COMP_CWORD" -eq 1 ]; then
-        words="install uninstall list completion"
-    elif [[ "${COMP_WORDS[1]}" = @(install|uninstall) ]]; then
+        words="install uninstall list show completion"
+    elif [[ "${COMP_WORDS[1]}" = @(install|uninstall|show) ]]; then
         compopt -o dirnames
     elif [ "${COMP_WORDS[1]}" = completion ]; then
         words="bash --install"
@@ -50,6 +50,10 @@ INSTALL = False
 def die(msg):
     print(f"venvcage: {msg}", file=sys.stderr)
     sys.exit(1)
+
+
+def warn(msg):
+    print(f"warning: {msg}", file=sys.stderr)
 
 
 def normpath(path):
@@ -232,7 +236,7 @@ def bwrap_args(project, real, conf, home, cwd, pycache):
     paths = [(path, "--bind") for path in conf["rw"]]
     paths += [(path, "--ro-bind") for path in conf["ro"]]
     # Parents first, or they'd cover the paths inside them.
-    for path, flag in sorted(paths, key=lambda item: item[0]):
+    for path, flag in sorted(dict.fromkeys(paths), key=lambda item: item[0]):
         if os.path.exists(path):
             args += [flag, os.path.realpath(path), path]
             binds.append((flag, path))
@@ -426,6 +430,33 @@ def uninstall(project):
     print(f"uninstalled from {project}")
 
 
+def show(project):
+    project = os.path.abspath(normpath(project))
+    conf = project_conf(load_config(), project)
+    if conf is None:
+        die(f"{project} is not listed in the config")
+
+    print(f"[{tilde(project)}]")
+    for key in CONFIG_LISTS:
+        values = [tilde(value) for value in dict.fromkeys(conf[key])]
+        sep = "\n" + " " * len(f"{key} = ")
+        print(f"{key} = {sep.join(values)}".rstrip())
+    for key in CONFIG_BOOLS:
+        print(f"{key} = {str(conf[key]).lower()}")
+
+    builtin = resolve_paths(project, DEFAULT_RO)
+    for path in builtin:
+        if conf["ro"].count(path) > 1:
+            warn(f"ro = {tilde(path)} is built in, no need to list it")
+    for mode in ("ro", "rw"):
+        for path in dict.fromkeys(conf[mode]):
+            if path not in builtin and not os.path.exists(path):
+                warn(f"{mode} = {tilde(path)} doesn't exist, it's skipped")
+    for path in dict.fromkeys(conf["rw"]):
+        if path in conf["ro"]:
+            warn(f"{tilde(path)} is both ro and rw, it's read-only")
+
+
 def list_projects():
     keys = [key for key in load_config() if key != "defaults"]
     width = max([len(key) for key in keys], default=0)
@@ -473,6 +504,10 @@ def parse_cli():
     )
     cmd.add_argument("project")
     sub.add_parser("list", help="show the projects in the config")
+    cmd = sub.add_parser(
+        "show", help="print the settings <project> ends up with"
+    )
+    cmd.add_argument("project")
     cmd = sub.add_parser("completion", help="print the shell completion")
     cmd.add_argument("shell", choices=["bash"])
     cmd.add_argument(
@@ -494,6 +529,8 @@ def main():
         completion()
     elif COMMAND == "uninstall":
         uninstall(PROJECT)
+    elif COMMAND == "show":
+        show(PROJECT)
     else:
         install(PROJECT)
 

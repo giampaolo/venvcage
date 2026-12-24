@@ -51,6 +51,41 @@ Shows the projects in the config file, and the state of their venv:
 anymore. ``broken`` means the launcher is there but can't be read: recreate the
 venv and install again.
 
+``show``
+-----------------
+
+Prints the settings a project ends up with, once the built-in defaults, your
+``[defaults]`` and the project's own section are put together:
+
+.. code-block:: console
+
+    $ venvcage show ~/src/monitor
+    [~/src/monitor]
+    ro = ~/.cache/uv
+         ~/.local/share/uv/python
+         ~/src/monitor/.git
+         /sys
+    rw =
+    confined_by =
+    drop_env = *TOKEN*
+               *SECRET*
+               *PASSWORD*
+               *PASSWD*
+               *CREDENTIAL*
+               *KEY*
+    keep_env =
+    host_pids = true
+    persistent_home = true
+
+It also points out what looks like a mistake in the config: a path which
+doesn't exist (those are skipped when Python starts), one which is built in
+already, one listed as both ``ro`` and ``rw``:
+
+.. code-block:: console
+
+    $ venvcage show ~/src/monitor > /dev/null
+    warning: ro = ~/dataa doesn't exist, it's skipped
+
 ``completion``
 -----------------------
 
