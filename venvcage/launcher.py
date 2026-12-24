@@ -208,37 +208,81 @@ def venv_bin_args(bin, real):
             args += ["--symlink", os.readlink(path), path]
         else:
             args += ["--ro-bind", path, path]
+    # Make it read-only. The tmpfs above was writable, which bwrap
+    # needed to fill it.
     args += ["--remount-ro", bin]
     return args
 
 
 def bwrap_args(project, real, conf, home, cwd, pycache):
+    # bwrap starts from an empty filesystem: a path exists in the
+    # sandbox only if an option puts it there. Options apply in order,
+    # so a later one can cover part of an earlier one.
     venv = os.path.join(project, ".venv")
+
+    # Make a host directory appear in the sandbox, read-only. First
+    # the path on the host, then the one inside.
     args = ["--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc"]
+
+    # Create a symlink inside. On most distros /bin, /lib etc. are
+    # symlinks into /usr.
     for path in ("/bin", "/sbin", "/lib", "/lib64"):
         if os.path.islink(path):
             args += ["--symlink", os.readlink(path), path]
         elif os.path.isdir(path):
             args += ["--ro-bind", path, path]
+
+    # Same as --ro-bind, but skipped if the path is missing.
+    # /etc/resolv.conf (DNS) is often a symlink into this directory.
     resolve = "/run/systemd/resolve"
     args += ["--ro-bind-try", resolve, resolve]
+
     if not conf["host_pids"]:
+        # New PID namespace. The code sees only the processes started
+        # in the sandbox.
         args.append("--unshare-pid")
-    args += ["--unshare-user", "--unshare-ipc", "--proc", "/proc"]
-    args += ["--dev", "/dev", "--tmpfs", "/tmp"]
+
+    # New user namespace. The code still runs as our user, but it
+    # can't read the memory or the environment of the processes
+    # outside, which host_pids lets it see. It can still send them
+    # signals. bwrap does this by default, unless it's installed
+    # setuid.
+    args.append("--unshare-user")
+
+    # New IPC namespace. System V shared memory, semaphores and
+    # message queues of the host are out of reach.
+    args.append("--unshare-ipc")
+
+    # Mount a new /proc. It lists the processes of the PID
+    # namespace we are in.
+    args += ["--proc", "/proc"]
+
+    # Mount a new /dev, with the basic devices only (null, zero,
+    # urandom, tty and a few more).
+    args += ["--dev", "/dev"]
+
+    # Mount an empty filesystem. It lives in memory and is gone
+    # when the sandbox exits.
+    args += ["--tmpfs", "/tmp"]
+
     persistent = conf["persistent_home"]
     if persistent:
-        # A home of its own, which lasts as long as the venv.
+        # Same as --ro-bind, but writable. The home is a directory
+        # of the venv, and lasts as long as the venv.
         venv_home = os.path.join(venv, "home")
         os.makedirs(venv_home, exist_ok=True)
         args += ["--bind", venv_home, home]
     else:
+        # An empty home, lost when the sandbox exits.
         args += ["--tmpfs", home]
 
+    # The project is writable, but .venv inside it is not: the code
+    # can't change the launcher or the installed packages.
     args += ["--bind", project, project]
     args += ["--ro-bind", venv, venv]
     args += venv_bin_args(os.path.join(venv, "bin"), real)
     binds = [("--ro-bind", "/usr"), ("--bind", project)]
+
     paths = [(path, "--bind") for path in conf["rw"]]
     paths += [(path, "--ro-bind") for path in conf["ro"]]
     # Parents first, or they'd cover the paths inside them.
@@ -248,16 +292,26 @@ def bwrap_args(project, real, conf, home, cwd, pycache):
             binds.append((flag, path))
 
     if pycache:
+        # PYTHONPYCACHEPREFIX is set: Python keeps the .pyc files in
+        # that directory, in a subtree for each source path. Bind the
+        # subtree of every path bound above, writable only if the
+        # path is. The missing ones are skipped.
         os.makedirs(pycache + project, exist_ok=True)
         for flag, path in binds:
             args += [flag + "-try", pycache + path, pycache + path]
     elif persistent:
-        # .venv is read-only, Python can't save .pyc files there.
+        # Set an environment variable inside. .venv is read-only,
+        # Python can't save .pyc files there.
         pycache = home + "/.cache/pycache"
         args += ["--setenv", "PYTHONPYCACHEPREFIX", pycache]
 
     inside = cwd == project or cwd.startswith(project + "/")
-    args += ["--die-with-parent", "--chdir", cwd if inside else project]
+    # Kill what runs in the sandbox if bwrap dies, or the process
+    # which started it.
+    args.append("--die-with-parent")
+    # The directory Python starts in. Ours, if it's in the project.
+    args += ["--chdir", cwd if inside else project]
+    # End of bwrap's options. What follows is the command to run.
     args.append("--")
     return args
 
