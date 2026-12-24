@@ -134,7 +134,9 @@ monitor, say) can ask to share the host's:
     host_pids = true
 
 The code can then read the command line of every process and send signals to
-yours. It still can't read their memory, environment or files.
+yours. It still can't read their memory or environment, nor reach files outside
+the sandbox through ``/proc``: it runs in a user namespace of its own, and from
+there the kernel refuses that.
 
 ``persistent_home``
 -------------------

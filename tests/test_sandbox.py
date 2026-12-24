@@ -90,6 +90,7 @@ class TestBwrapArgs(VenvcageTestCase):
         )
         assert args.index("--bind") < args.index(p + "/.venv")
         assert "/sys" not in args
+        assert "--unshare-user" in args
         assert "--unshare-ipc" in args
         assert self.pairs(args, "--bind-try") == [(pycache + p, pycache + p)]
         assert os.path.isdir(pycache + p)

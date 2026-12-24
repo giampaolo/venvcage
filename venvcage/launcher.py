@@ -224,7 +224,7 @@ def bwrap_args(project, real, conf, home, cwd, pycache):
     args += ["--ro-bind-try", resolve, resolve]
     if not conf["host_pids"]:
         args.append("--unshare-pid")
-    args += ["--unshare-ipc", "--proc", "/proc"]
+    args += ["--unshare-user", "--unshare-ipc", "--proc", "/proc"]
     args += ["--dev", "/dev", "--tmpfs", "/tmp"]
     persistent = conf["persistent_home"]
     if persistent:

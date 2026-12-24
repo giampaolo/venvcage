@@ -33,7 +33,8 @@ def parse_rows(stdout):
 def can_sandbox():
     if shutil.which("bwrap") is None:
         return False
-    cmd = ["bwrap", "--ro-bind", "/", "/", "--unshare-pid", "true"]
+    cmd = ["bwrap", "--ro-bind", "/", "/"]
+    cmd += ["--unshare-user", "--unshare-pid", "true"]
     ret = subprocess.run(cmd, capture_output=True, check=False)
     return ret.returncode == 0
 
