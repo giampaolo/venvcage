@@ -387,6 +387,79 @@ class TestSync(CagedVenvTestCase):
         assert read(self.python) == stub
 
 
+class TestRun(CagedVenvTestCase):
+    def test_run(self):
+        self.cage()
+        script = 'cat ~/secret; echo "$VIRTUAL_ENV"; python -c "print(1)"'
+        ret = self.cmd("run", "sh", "-c", script, cwd=self.project)
+        assert ret.stdout == f"{self.venv}\n1\n"
+        assert "secret: No such file" in ret.stderr
+        ret = self.cmd("run", "--project", self.project, "sh", "-c", "exit 3")
+        assert ret.returncode == 3
+
+    def test_separator(self):
+        self.cage()
+        ret = self.cmd("run", "--", "echo", "a  b", cwd=self.project)
+        assert ret.stdout == "a  b\n"
+
+    def test_confined_by(self):
+        profiles = venvcage.apparmor_profiles()
+        if not profiles:
+            raise pytest.skip("not under an AppArmor profile")
+        self.cage(f"confined_by = {profiles[0]}\n")
+        ret = self.cmd("run", "true", cwd=self.project)
+        self.assert_refused(ret, "can't start the sandbox")
+
+    def test_python_not_visible(self):
+        self.write_config(f"[{self.project}]\n")
+        os.unlink(self.python)
+        os.symlink("/opt/nowhere/bin/python3", self.python)
+        ret = self.cmd("run", "true", cwd=self.project)
+        self.assert_refused(ret, "won't be visible in the sandbox")
+
+    def test_not_caged(self):
+        # Listed in the config is enough, the launcher is not needed.
+        self.write_config(f"[{self.project}]\n")
+        ret = self.cmd("run", "cat", self.home + "/secret", cwd=self.project)
+        assert ret.returncode == 1
+        assert "No such file" in ret.stderr
+        assert os.path.islink(self.python)
+
+    def test_not_listed(self):
+        self.write_config("")
+        ret = self.cmd("run", "true", cwd=self.project)
+        self.assert_refused(ret, "not listed in the config")
+        ret = self.cmd("run", cwd=self.project)
+        self.assert_refused(ret, "run: no command given")
+
+    def test_shell(self):
+        self.cage()
+        ret = subprocess.run(
+            [*VENVCAGE_CMD, "shell", "--project", self.project],
+            env=self.env,
+            input='echo "$BASH_VERSION"; ls ~/secret\n',
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert ret.stdout.strip()
+        assert "secret" not in ret.stdout
+
+    def test_shell_prompt(self):
+        self.cage()
+        self.env["PROMPT_COMMAND"] = "not_defined_inside"
+        ret = subprocess.run(
+            [*VENVCAGE_CMD, "run", "--project", self.project, "bash", "-i"],
+            env=self.env,
+            input="true\n",
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert "(caged) " in ret.stderr
+        assert "not_defined_inside" not in ret.stderr
+
+
 class TestClean(CagedVenvTestCase):
     def test_clean(self):
         self.cage()
@@ -486,11 +559,21 @@ class TestCompletion(VenvcageTestCase):
             "show",
             "check",
             "clean",
+            "run",
+            "shell",
             "completion",
         ]
         assert self.complete(script, "venvcage", "li") == ["list"]
         assert self.complete(script, "venvcage", "sync", "''") == ["--dry-run"]
         assert self.complete(script, "venvcage", "clean", "''") == ["--all"]
+        assert self.complete(script, "venvcage", "shell", "''") == [
+            "--project"
+        ]
+        assert self.complete(script, "venvcage", "run", "-") == ["--project"]
+        assert "bash" in self.complete(script, "venvcage", "run", "bas")
+        words = ("venvcage", "run", "--project", "/x", "bas")
+        assert "bash" in self.complete(script, *words)
+        assert self.complete(script, "venvcage", "run", "make", "''") == []
         assert self.complete(script, "venvcage", "completion", "''") == [
             "bash",
             "--install",

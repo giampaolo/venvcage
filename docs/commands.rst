@@ -174,6 +174,44 @@ compiled again. Run it when no program of that project is running.
 With ``--all`` it does this for every project in the config. A project which
 can't be cleaned doesn't stop the others, and the exit status is then 1.
 
+``run``
+-------------
+
+Runs any command in the sandbox of a project, with its venv activated:
+
+.. code-block:: console
+
+    $ cd ~/src/myproject
+    $ venvcage run make test
+    $ venvcage run cat ~/.ssh/id_rsa
+    cat: /home/me/.ssh/id_rsa: No such file or directory
+
+The command gets what Python gets in that project: the same files, the same
+home, the same environment variables. This is for what doesn't start from
+``.venv/bin/python`` (``make``, ``npm``, a script), and to look at what the
+sandbox can see.
+
+The project is the one around the current directory, or the one given with
+``--project``. It must be listed in the config, but it doesn't need to be
+caged. The exit status is the one of the command.
+
+Under an AppArmor profile listed in ``confined_by`` Python starts without the
+sandbox, while ``run`` refuses to start.
+
+``shell``
+-----------------
+
+The same as ``venvcage run bash``:
+
+.. code-block:: console
+
+    $ venvcage shell
+    (caged) me@host:~/src/myproject$
+
+The home is the one of the sandbox, so your ``~/.bashrc``, your aliases and
+your history are not there. The history of the sandbox is kept between
+sessions, in ``.venv/home``.
+
 ``completion``
 -----------------------
 

@@ -20,12 +20,31 @@ _venvcage() {
     local cur=${COMP_WORDS[COMP_CWORD]}
     local words=
     if [ "$COMP_CWORD" -eq 1 ]; then
-        words="install uninstall sync list show check clean completion"
+        words="install uninstall sync list show check clean"
+        words+=" run shell completion"
     elif [[ "${COMP_WORDS[1]}" = @(install|uninstall|show) ]]; then
         compopt -o dirnames
     elif [ "${COMP_WORDS[1]}" = clean ]; then
         words="--all"
         compopt -o dirnames
+    elif [[ "${COMP_WORDS[1]}" = @(run|shell) ]]; then
+        local cmd=${COMP_WORDS[1]}
+        local first=2
+        if [ "${COMP_WORDS[2]}" = --project ]; then
+            first=4
+        fi
+        if [ "$COMP_CWORD" -eq 3 ] && [ "$first" -eq 4 ]; then
+            compopt -o dirnames
+        elif [ "$COMP_CWORD" -ne 2 ] && [ "$cmd" = shell ]; then
+            :
+        elif [ "$cmd" = run ] && [ "$COMP_CWORD" -gt "$first" ]; then
+            compopt -o default
+        elif [ "$cmd" = shell ] || [[ "$cur" = -* ]]; then
+            words="--project"
+        else
+            mapfile -t COMPREPLY < <(compgen -c -- "$cur")
+            return
+        fi
     elif [ "${COMP_WORDS[1]}" = sync ]; then
         words="--dry-run"
     elif [ "${COMP_WORDS[1]}" = completion ]; then
@@ -61,6 +80,7 @@ PROJECT = None
 INSTALL = False
 DRY_RUN = False
 ALL = False
+RUN_CMD = []
 
 
 # =====================================================================
@@ -401,6 +421,15 @@ def check_binds(project, conf):
                 die(f"{mode} = {path} in the config goes through a symlink")
 
 
+def check_visible(real, conf):
+    visible = ["/usr", *conf["ro"], *conf["rw"]]
+    if not any(real.startswith(path + "/") for path in visible):
+        die(
+            f"{real} won't be visible in the sandbox: add the directory of"
+            " that Python to ro in the config"
+        )
+
+
 def check_launcher(project, conf):
     # This file runs outside the sandbox, on every start. The config
     # says what the sandbox can see.
@@ -416,31 +445,43 @@ def check_launcher(project, conf):
 # =====================================================================
 
 
-def run(argv):
-    real, argv0, *rest = argv
-    argv0 = os.path.abspath(argv0)
-    project = os.path.dirname(os.path.dirname(os.path.dirname(argv0)))
+def sandbox_conf(project):
     check_venv(project)
     conf = project_conf(load_config(), project)
     if conf is None:
         die(f"{project} is not listed in the config")
     check_binds(project, conf)
     check_launcher(project, conf)
+    return conf
 
-    env = filter_env(os.environ, conf["drop_env"], conf["keep_env"])
+
+def confined(conf):
+    # bwrap can't start under these profiles.
     confined_by = conf["confined_by"]
-    if confined_by and set(confined_by) & set(apparmor_profiles()):
-        # bwrap can't start under these profiles.
-        os.execve(real, [argv0, *rest], env)
+    return confined_by and set(confined_by) & set(apparmor_profiles())
 
+
+def exec_bwrap(project, real, conf, env, cmd):
     home = normpath("~")
     pycache = env.get("PYTHONPYCACHEPREFIX")
     args = bwrap_args(project, real, conf, home, os.getcwd(), pycache)
     # Not from PATH: .venv/bin comes first there.
     for bwrap in ("/usr/bin/bwrap", "/bin/bwrap"):
         if os.path.exists(bwrap):
-            os.execve(bwrap, ["bwrap", *args, argv0, *rest], env)
+            os.execve(bwrap, ["bwrap", *args, *cmd], env)
     die("bwrap not found, install bubblewrap")
+
+
+def run(argv):
+    real, argv0, *rest = argv
+    argv0 = os.path.abspath(argv0)
+    project = os.path.dirname(os.path.dirname(os.path.dirname(argv0)))
+    conf = sandbox_conf(project)
+
+    env = filter_env(os.environ, conf["drop_env"], conf["keep_env"])
+    if confined(conf):
+        os.execve(real, [argv0, *rest], env)
+    exec_bwrap(project, real, conf, env, [argv0, *rest])
 
 
 # =====================================================================
@@ -574,12 +615,7 @@ def install(project):
     # Installed already: write the stub again, this file may have moved.
     real = real_python(python)
     check_aliases(bin)
-    visible = ["/usr", *conf["ro"], *conf["rw"]]
-    if not any(real.startswith(path + "/") for path in visible):
-        die(
-            f"{real} won't be visible in the sandbox: add the directory of"
-            " that Python to ro in the config"
-        )
+    check_visible(real, conf)
 
     cmd = [
         os.path.realpath(sys.executable),
@@ -780,6 +816,27 @@ def sync():
         sys.exit(1)
 
 
+def run_command(project, command):
+    if not command:
+        die("run: no command given")
+    conf = sandbox_conf(project)
+    if confined(conf):
+        die("can't start the sandbox under this AppArmor profile")
+    venv = os.path.join(project, ".venv")
+    real = real_python(venv_python(project))
+    check_visible(real, conf)
+
+    # What activate does.
+    env = filter_env(os.environ, conf["drop_env"], conf["keep_env"])
+    env.pop("PYTHONHOME", None)
+    env["VIRTUAL_ENV"] = venv
+    env["PATH"] = f"{venv}/bin:{env.get('PATH', '/usr/bin:/bin')}"
+    # Marks the prompt of bash, whatever its rc files set. Also, the
+    # user's one may call a function which is not defined inside.
+    env["PROMPT_COMMAND"] = 'PS1="(caged) ${PS1#(caged) }"'
+    exec_bwrap(project, real, conf, env, command)
+
+
 def clean_home(project):
     # Not needed by --run.
     import shutil
@@ -856,7 +913,7 @@ def find_project():
 
 
 def parse_cli():
-    global COMMAND, PROJECT, INSTALL, DRY_RUN, ALL
+    global COMMAND, PROJECT, INSTALL, DRY_RUN, ALL, RUN_CMD
 
     import argparse
 
@@ -890,6 +947,11 @@ def parse_cli():
     cmd.add_argument(
         "--all", action="store_true", help="for every project in the config"
     )
+    cmd = sub.add_parser("run", help="run a command in the sandbox")
+    cmd.add_argument("--project", help=project_help)
+    cmd.add_argument("cmd", nargs=argparse.REMAINDER, metavar="command ...")
+    cmd = sub.add_parser("shell", help="same as: run bash")
+    cmd.add_argument("--project", help=project_help)
     cmd = sub.add_parser("completion", help="print the shell completion")
     cmd.add_argument("shell", choices=["bash"])
     cmd.add_argument(
@@ -905,6 +967,9 @@ def parse_cli():
         PROJECT = os.path.abspath(normpath(PROJECT))
     INSTALL = getattr(args, "install", False)
     DRY_RUN = getattr(args, "dry_run", False)
+    RUN_CMD = ["bash"] if COMMAND == "shell" else getattr(args, "cmd", [])
+    if RUN_CMD[:1] == ["--"]:
+        RUN_CMD = RUN_CMD[1:]
 
 
 def main():
@@ -925,6 +990,8 @@ def main():
         sync()
     elif COMMAND == "clean":
         clean(PROJECT)
+    elif COMMAND in {"run", "shell"}:
+        run_command(PROJECT, RUN_CMD)
     elif COMMAND == "install":
         install(PROJECT)
     else:
