@@ -53,6 +53,11 @@ PROJECT = None
 INSTALL = False
 
 
+# =====================================================================
+# Utils
+# =====================================================================
+
+
 def color(text, code, file):
     if not file.isatty() or os.environ.get("NO_COLOR"):
         return text
@@ -72,6 +77,18 @@ def warn(msg):
 
 def normpath(path):
     return os.path.normpath(os.path.expanduser(path))
+
+
+def tilde(path):
+    home = normpath("~")
+    if path.startswith(home + "/"):
+        path = "~" + path[len(home) :]
+    return path
+
+
+# =====================================================================
+# Config
+# =====================================================================
 
 
 def config_path():
@@ -132,13 +149,6 @@ def load_config():
     return config
 
 
-def tilde(path):
-    home = normpath("~")
-    if path.startswith(home + "/"):
-        path = "~" + path[len(home) :]
-    return path
-
-
 def add_project(project):
     path = config_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -183,6 +193,25 @@ def project_conf(config, project):
         "persistent_home", defaults.get("persistent_home", True)
     )
     return conf
+
+
+def conf_warnings(project, conf):
+    builtin = resolve_paths(project, DEFAULT_RO)
+    for path in builtin:
+        if conf["ro"].count(path) > 1:
+            yield f"ro = {tilde(path)} is built in, no need to list it"
+    for mode in ("ro", "rw"):
+        for path in dict.fromkeys(conf[mode]):
+            if path not in builtin and not os.path.exists(path):
+                yield f"{mode} = {tilde(path)} doesn't exist, it's skipped"
+    for path in dict.fromkeys(conf["rw"]):
+        if path in conf["ro"]:
+            yield f"{tilde(path)} is both ro and rw, it's read-only"
+
+
+# =====================================================================
+# Sandbox
+# =====================================================================
 
 
 def parse_apparmor_label(label):
@@ -323,6 +352,11 @@ def check_launcher(project, conf):
                 die(f"{file} would be writable in the sandbox")
 
 
+# =====================================================================
+# Launcher (--run)
+# =====================================================================
+
+
 def run(argv):
     real, argv0, *rest = argv
     argv0 = os.path.abspath(argv0)
@@ -350,6 +384,11 @@ def run(argv):
     die("bwrap not found, install bubblewrap")
 
 
+# =====================================================================
+# Stub
+# =====================================================================
+
+
 def parse_stub(path):
     if os.path.islink(path) or not os.path.isfile(path):
         return None
@@ -371,6 +410,17 @@ def parse_stub(path):
         raise ValueError(msg) from None
 
 
+def venv_status(project):
+    if not os.path.isdir(project):
+        return "missing"
+    python = os.path.join(project, ".venv", "bin", "python")
+    try:
+        caged = parse_stub(python) is not None
+    except ValueError:
+        return "broken"
+    return "caged" if caged else "NOT caged"
+
+
 def check_python(python):
     if not os.path.islink(python) or not os.path.isabs(os.readlink(python)):
         die(
@@ -386,6 +436,11 @@ def check_aliases(bin):
             continue
         if not os.path.islink(path) or os.readlink(path) != "python":
             die(f"unsupported venv layout: {path} is not a symlink to python")
+
+
+# =====================================================================
+# Commands
+# =====================================================================
 
 
 def install(project):
@@ -470,31 +525,6 @@ def show(project):
 
     for msg in conf_warnings(project, conf):
         warn(msg)
-
-
-def conf_warnings(project, conf):
-    builtin = resolve_paths(project, DEFAULT_RO)
-    for path in builtin:
-        if conf["ro"].count(path) > 1:
-            yield f"ro = {tilde(path)} is built in, no need to list it"
-    for mode in ("ro", "rw"):
-        for path in dict.fromkeys(conf[mode]):
-            if path not in builtin and not os.path.exists(path):
-                yield f"{mode} = {tilde(path)} doesn't exist, it's skipped"
-    for path in dict.fromkeys(conf["rw"]):
-        if path in conf["ro"]:
-            yield f"{tilde(path)} is both ro and rw, it's read-only"
-
-
-def venv_status(project):
-    if not os.path.isdir(project):
-        return "missing"
-    python = os.path.join(project, ".venv", "bin", "python")
-    try:
-        caged = parse_stub(python) is not None
-    except ValueError:
-        return "broken"
-    return "caged" if caged else "NOT caged"
 
 
 def list_projects():
@@ -594,6 +624,11 @@ def completion():
     with open(path, "w") as f:
         f.write(COMPLETION)
     print(f"wrote {path}")
+
+
+# =====================================================================
+# CLI
+# =====================================================================
 
 
 def parse_cli():
