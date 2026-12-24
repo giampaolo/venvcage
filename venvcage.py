@@ -677,8 +677,10 @@ def main():
         show(PROJECT)
     elif COMMAND == "check":
         check()
-    else:
+    elif COMMAND == "install":
         install(PROJECT)
+    else:
+        die(f"{COMMAND}: not implemented")
 
 
 if __name__ == "__main__":
