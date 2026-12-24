@@ -191,4 +191,5 @@ There the profile is the only thing isolating the code, which sees what the
 profile lets it see. That is usually more than the project directory.
 
 A profile in complain mode doesn't count: it blocks nothing, so the sandbox is
-used as usual.
+used as usual. ``unconfined`` is not a profile and is refused: it would skip
+the sandbox for every program which runs under no profile at all.

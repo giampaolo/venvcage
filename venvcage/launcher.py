@@ -139,6 +139,11 @@ def load_config():
                     die(f"{path}: {key} in [{name}] must be true or false")
             else:
                 die(f"{path}: unknown key {key!r} in [{name}]")
+        if "unconfined" in table.get("confined_by", []):
+            die(
+                f"{path}: confined_by = unconfined in [{name}] would turn"
+                " the sandbox off"
+            )
     return config
 
 

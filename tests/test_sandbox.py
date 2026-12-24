@@ -3,6 +3,7 @@
 import glob
 import os
 import tempfile
+from unittest import mock
 
 import pytest
 
@@ -204,14 +205,25 @@ class TestSandbox(CagedVenvTestCase):
         assert self.py("print('ran')").stdout == "ran\n"
 
     def test_confined_by(self):
-        profiles = launcher.apparmor_profiles()
-        if not profiles:
-            pytest.skip("no AppArmor")
-        self.cage(f"confined_by = {profiles[0]}\n")
-        secret = os.path.join(self.home, "secret")
-        code = f"import sys; print(sys.prefix); print(open({secret!r}).read())"
-        ret = self.py(code)
-        assert ret.stdout.split("\n")[:2] == [self.venv, "x"]
+        # The profile is made up: the tests don't run under one.
+        def exec_args(profile):
+            with (
+                mock.patch.dict(os.environ, self.env, clear=True),
+                mock.patch.object(
+                    launcher, "apparmor_profiles", return_value=[profile]
+                ),
+                mock.patch.object(
+                    os, "execve", side_effect=SystemExit
+                ) as execve,
+                pytest.raises(SystemExit),
+            ):
+                launcher.run([REAL_PYTHON, *cmd])
+            return execve.call_args.args
+
+        self.cage("confined_by = my-editor\n")
+        cmd = [self.python, "-c", "pass"]
+        assert exec_args("my-editor")[:2] == (REAL_PYTHON, cmd)
+        assert exec_args("other")[0] == launcher.find_bwrap()
 
     def test_secret_env_dropped(self):
         self.env.update(

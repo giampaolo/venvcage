@@ -80,10 +80,16 @@ class TestConfig(VenvcageTestCase):
         }
 
     def test_bad_config(self):
-        bad = ("[p]\nfoo = 1\n", "[p]\nhost_pids = maybe\n", "ro = /x\n")
+        bad = ("[/p]\nfoo = 1\n", "[/p]\nhost_pids = maybe\n", "ro = /x\n")
         for text in bad:
             with self.subTest(text=text), pytest.raises(SystemExit):
                 self.load(text)
+
+    def test_confined_by_unconfined(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), pytest.raises(SystemExit):
+            self.load("[/p]\nconfined_by = my-editor\n  unconfined\n")
+        assert "would turn the sandbox off" in err.getvalue()
 
     def test_not_utf8(self):
         with open(os.path.join(self.tmp, "venvcage.conf"), "wb") as f:

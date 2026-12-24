@@ -515,12 +515,19 @@ class TestRun(CagedVenvTestCase):
         assert ret.stdout == "a  b\n"
 
     def test_confined_by(self):
-        profiles = launcher.apparmor_profiles()
-        if not profiles:
-            raise pytest.skip("not under an AppArmor profile")
-        self.cage(f"confined_by = {profiles[0]}\n")
-        ret = self.cmd("run", "true", cwd=self.project)
-        self.assert_refused(ret, "can't start the sandbox")
+        # The profile is made up: the tests don't run under one.
+        self.cage("confined_by = my-editor\n")
+        err = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, self.env, clear=True),
+            mock.patch.object(
+                launcher, "apparmor_profiles", return_value=["my-editor"]
+            ),
+            contextlib.redirect_stderr(err),
+            pytest.raises(SystemExit),
+        ):
+            cli.run_command(self.project, ["true"])
+        assert "can't start the sandbox" in err.getvalue()
 
     def test_python_not_visible(self):
         self.write_config(f"[{self.project}]\n")
