@@ -23,7 +23,7 @@ from venvcage.launcher import GREEN
 from venvcage.launcher import RED
 from venvcage.launcher import YELLOW
 from venvcage.launcher import check_binds
-from venvcage.launcher import check_launcher
+from venvcage.launcher import check_own_files
 from venvcage.launcher import check_venv
 from venvcage.launcher import color
 from venvcage.launcher import config_path
@@ -171,7 +171,7 @@ def install(project):
         config[project] = {}
     conf = project_conf(config, project)
     check_binds(project, conf)
-    check_launcher(project, conf)
+    check_own_files(project, conf)
     # Installed already: write the stub again, this file may have moved.
     real = stub.real_python(python)
     check_aliases(bin)
@@ -258,14 +258,16 @@ def last_error(ret):
 def start_error(project):
     python = stub.venv_python(project)
     info = stub.parse(python)
-    launcher, script, real = info["launcher"], info["script"], info["real"]
     again = "run venvcage install again"
-    if not os.path.exists(launcher):
-        return f"the launcher's Python is gone ({tilde(launcher)}), {again}"
-    if not os.path.exists(script):
-        return f"venvcage's launcher is gone ({tilde(script)}), {again}"
-    if not os.path.exists(real):
-        return f"the venv's Python is gone ({tilde(real)}), recreate the venv"
+    path = info["python"]
+    if not os.path.exists(path):
+        return f"the launcher's Python is gone ({tilde(path)}), {again}"
+    path = info["launcher"]
+    if not os.path.exists(path):
+        return f"venvcage's launcher is gone ({tilde(path)}), {again}"
+    path = info["real"]
+    if not os.path.exists(path):
+        return f"the venv's Python is gone ({tilde(path)}), recreate the venv"
 
     try:
         ret = subprocess.run(

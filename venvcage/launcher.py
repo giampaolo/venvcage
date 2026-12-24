@@ -297,7 +297,7 @@ def check_binds(project, conf):
                 die(f"{mode} = {path} in the config goes through a symlink")
 
 
-def check_launcher(project, conf):
+def check_own_files(project, conf):
     # The package runs outside the sandbox. The config says what the
     # sandbox can see.
     for file in (os.path.dirname(__file__), config_path()):
@@ -314,7 +314,7 @@ def sandbox_conf(project):
     if conf is None:
         die(f"{project} is not listed in the config")
     check_binds(project, conf)
-    check_launcher(project, conf)
+    check_own_files(project, conf)
     return conf
 
 
