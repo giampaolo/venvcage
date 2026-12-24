@@ -263,14 +263,18 @@ class TestSandbox:
         with open(self.config, "w") as f:
             f.write(defaults + text)
 
-    def install(self):
+    def cmd(self, *args, cwd=None):
         return subprocess.run(
-            [sys.executable, venvcage.__file__, "install", self.project],
+            [sys.executable, venvcage.__file__, *args],
             env=self.env,
+            cwd=cwd,
             capture_output=True,
             text=True,
             check=False,
         )
+
+    def install(self):
+        return self.cmd("install", self.project)
 
     def py(self, code, exe=None, cwd=None):
         return subprocess.run(
@@ -501,13 +505,7 @@ class TestSandbox:
         os.makedirs(os.path.join(other, ".venv", "bin"))
         self.write_config(f"[{self.project}]\n[~/other]\n[~/gone]\n")
         self.install()
-        ret = subprocess.run(
-            [sys.executable, venvcage.__file__, "list"],
-            env=self.env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        ret = self.cmd("list")
         rows = [line.split("  ", 1) for line in ret.stdout.splitlines()]
         rows = [[key, status.strip()] for key, status in rows]
         assert rows == [
@@ -518,13 +516,7 @@ class TestSandbox:
 
     def test_show(self):
         self.write_config(f"[{self.project}]\nro = /sys\nhost_pids = true\n")
-        ret = subprocess.run(
-            [sys.executable, venvcage.__file__, "show", self.project],
-            env=self.env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        ret = self.cmd("show", self.project)
         lines = ret.stdout.splitlines()
         assert lines[0] == "[~/my proj]"
         assert "ro = ~/.cache/uv" in lines
@@ -540,13 +532,7 @@ class TestSandbox:
             "ro = ~/.cache/uv\n     /nonexistent\n     /usr/share\n"
             "rw = /usr/share\n"
         )
-        ret = subprocess.run(
-            [sys.executable, venvcage.__file__, "show", self.project],
-            env=self.env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        ret = self.cmd("show", self.project)
         assert ret.stdout.count("~/.cache/uv") == 1
         assert ret.stderr.splitlines() == [
             "warning: ro = ~/.cache/uv is built in, no need to list it",
@@ -554,20 +540,11 @@ class TestSandbox:
             "warning: /usr/share is both ro and rw, it's read-only",
         ]
 
-    def check(self):
-        return subprocess.run(
-            [sys.executable, venvcage.__file__, "check"],
-            env=self.env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-
     def test_check(self):
         os.makedirs(os.path.join(self.home, "other", ".venv", "bin"))
         self.write_config(f"[{self.project}]\nro = /nonexistent\n[~/other]\n")
         self.install()
-        ret = self.check()
+        ret = self.cmd("check")
         assert ret.returncode == 0
         rows = [line.split("  ", 1) for line in ret.stdout.splitlines()]
         rows = [[key, status.strip()] for key, status in rows]
@@ -579,7 +556,7 @@ class TestSandbox:
         self.write_config(f"[{self.project}]\n")
         self.install()
         os.symlink(self.home, self.project + "/.venv/home")
-        ret = self.check()
+        ret = self.cmd("check")
         assert ret.returncode == 1
         assert ret.stdout.startswith(f"{self.project}  failed: ")
         assert ".venv/home is a symlink" in ret.stdout
@@ -592,7 +569,7 @@ class TestSandbox:
         launcher = os.path.realpath(sys.executable)
         with open(self.python, "w") as f:
             f.write(stub.replace(f"exec {launcher} ", "exec /gone/python3 "))
-        ret = self.check()
+        ret = self.cmd("check")
         assert ret.returncode == 1
         assert (
             ret.stdout
@@ -605,13 +582,7 @@ class TestSandbox:
         self.install()
         with open(self.python, "w") as f:
             f.write(f"#!/bin/sh\n{venvcage.STUB_MARK}\nexec nothing\n")
-        ret = subprocess.run(
-            [sys.executable, venvcage.__file__, "list"],
-            env=self.env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        ret = self.cmd("list")
         assert ret.returncode == 0
         assert ret.stdout.split("  ", 1) == [self.project, "broken\n"]
 
@@ -732,15 +703,12 @@ class TestSandbox:
     def test_uninstall(self):
         self.write_config(f"[{self.project}]\n")
         real = os.readlink(self.python)
-        cmd = [sys.executable, venvcage.__file__, "uninstall", self.project]
-        ret = subprocess.run(
-            cmd, env=self.env, capture_output=True, text=True, check=False
-        )
+        ret = self.cmd("uninstall", self.project)
         assert ret.returncode == 1
         assert "not installed" in ret.stderr
 
         self.install()
-        subprocess.run(cmd, env=self.env, check=True)
+        assert self.cmd("uninstall", self.project).returncode == 0
         assert os.readlink(self.python) == real
         code = f"import os; print(os.path.exists({self.home + '/secret'!r}))"
         assert self.py(code).stdout == "True\n"
@@ -750,15 +718,7 @@ class TestSandbox:
     def test_no_venv(self):
         os.mkdir(os.path.join(self.tmp, "empty"))
         for name in ("install", "uninstall"):
-            cmd = [sys.executable, venvcage.__file__, name, "empty"]
-            ret = subprocess.run(
-                cmd,
-                env=self.env,
-                cwd=self.tmp,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
+            ret = self.cmd(name, "empty", cwd=self.tmp)
             assert ret.returncode == 1
             assert ret.stderr == f"venvcage: no .venv in {self.tmp}/empty\n"
         assert not os.path.exists(self.config)
