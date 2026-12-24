@@ -89,6 +89,7 @@ made by uv are supported. The rest is in :doc:`security`.
    commands
    configuration
    recipes
+   performance
    security
    alternatives
 

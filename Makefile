@@ -66,6 +66,9 @@ test:  ## Run tests.
 test-last-failed:  ## Re-run tests which failed on last run
 	$(PYTHON) -m pytest --last-failed $(ARGS)
 
+bench:  ## Measure what the cage costs.
+	$(PYTHON) scripts/bench.py $(ARGS)
+
 # =====================================================================
 # Linters
 # =====================================================================
