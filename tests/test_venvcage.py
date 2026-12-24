@@ -443,7 +443,7 @@ class TestSandbox(VenvcageTestCase):
         assert lines.count("[~/my proj]") == 1
         assert self.py("print('ran')").stdout == "ran\n"
 
-    def test_install_adds_defaults(self):
+    def test_install_no_config(self):
         assert self.install().returncode == 0
         assert read(self.config) == "[~/my proj]\n"
 
@@ -464,11 +464,6 @@ class TestSandbox(VenvcageTestCase):
         ret = self.install()
         assert ret.stderr == ""
         assert read(self.config) == "[~/my proj]\n"
-
-    def test_install_keeps_defaults(self):
-        self.write_config("")
-        assert self.install().returncode == 0
-        assert "~/.cache/uv" not in read(self.config)
 
     def test_confined_by(self):
         profiles = venvcage.apparmor_profiles()
