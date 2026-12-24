@@ -36,7 +36,7 @@ Inside the sandbox:
 | the project directory     | read-write  |
 | its `.venv`               | read-only   |
 | `/usr`, `/etc`            | read-only   |
-| home                      | empty       |
+| home                      | its own     |
 | `/tmp`                    | private     |
 | D-Bus, keyring, ssh-agent | not there   |
 | other processes           | not visible |

@@ -93,9 +93,6 @@ def main():
             print(f"{label:<36}{plain:>7.0f} ms{caged:>7.0f} ms")
     finally:
         shutil.rmtree(tmp)
-        # The bytecode cache venvcage made for the caged venv.
-        cache = os.path.expanduser("~/.cache/venvcage/pycache") + tmp
-        shutil.rmtree(cache, ignore_errors=True)
 
 
 if __name__ == "__main__":

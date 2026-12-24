@@ -42,6 +42,8 @@ Every project starts from these settings, as if they were in the file:
                *PASSWD*
                *CREDENTIAL*
                *KEY*
+    # The sandbox's home is .venv/home.
+    persistent_home = true
 
 They are part of venvcage, so a new version can improve them for the projects
 which are caged already. To turn one off:
@@ -53,6 +55,8 @@ which are caged already. To turn one off:
     rw = .git
     # All the environment variables.
     keep_env = *
+    # An empty home at every start.
+    persistent_home = false
 
 Sections
 --------
@@ -64,9 +68,9 @@ project gets the sandbox described in the :doc:`home page <index>`, plus what
 
 ``[defaults]`` applies to every project. What a project lists in ``ro``,
 ``rw``, ``drop_env``, ``keep_env`` and ``confined_by`` is added to what
-``[defaults]`` lists, it doesn't replace it. ``host_pids`` works the other way:
-the project's value wins, so it can be turned on in ``[defaults]`` and off for
-a single project.
+``[defaults]`` lists, it doesn't replace it. ``host_pids`` and
+``persistent_home`` work the other way: the project's value wins, so one can be
+turned on in ``[defaults]`` and off for a single project.
 
 A caged venv whose project is not in the file doesn't start. The same goes for
 a file which can't be parsed, or which has a key venvcage doesn't know:
@@ -122,6 +126,22 @@ monitor, say) can ask to share the host's:
 
 The code can then read the command line of every process and send signals to
 yours. It still can't read their memory, environment or files.
+
+``persistent_home``
+-------------------
+
+Inside the sandbox the home directory is not your user's home. It's
+``.venv/home``, so what a program writes there (a cache, the history of the
+Python prompt) is found again at the next run, and goes away with the venv. To
+get an empty home at every start instead, kept in memory:
+
+.. code-block:: ini
+
+    [~/src/myproject]
+    persistent_home = false
+
+Python then can't save the ``.pyc`` files of the installed packages and
+compiles them at every start, unless ``PYTHONPYCACHEPREFIX`` is set.
 
 ``drop_env`` and ``keep_env``
 -----------------------------

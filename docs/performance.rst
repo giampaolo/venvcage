@@ -43,8 +43,8 @@ Bytecode
 --------
 
 ``.venv`` is read-only, so venvcage keeps the ``.pyc`` files of each caged
-project in a directory of its own. Without it the ``import pytest`` above takes
-315 ms, as pytest gets compiled at every start.
+project in the sandbox's home. Without it the ``import pytest`` above takes 315
+ms, as pytest gets compiled at every start.
 
 The first start after caging is slower, while that directory fills: 540 ms for
 ``import pytest``.

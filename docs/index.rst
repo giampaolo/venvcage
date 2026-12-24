@@ -66,9 +66,9 @@ By default, the code inside the sandbox can access:
 - system directories such as ``/usr`` and ``/etc`` (read-only)
 - the network
 
-The rest of your home directory is hidden, ``/tmp`` is private, and the usual
-D-Bus, keyring and SSH agent sockets are not exposed. Other processes on the
-machine are not visible either.
+Your home directory is replaced by one which belongs to the venv and starts
+empty, ``/tmp`` is private, and the usual D-Bus, keyring and SSH agent sockets
+are not exposed. Other processes on the machine are not visible either.
 
 A project that needs more than that (another directory, ``/sys``) says so in a
 :doc:`config file <configuration>`, which lives outside every project.

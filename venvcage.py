@@ -30,7 +30,7 @@ complete -F _venvcage venvcage
 """
 
 CONFIG_LISTS = ("ro", "rw", "confined_by", "drop_env", "keep_env")
-CONFIG_BOOLS = ("host_pids",)
+CONFIG_BOOLS = ("host_pids", "persistent_home")
 # Applied to every project, before what the config says. The paths
 # are fixed: the environment can be set from files in the project.
 DEFAULT_RO = ("~/.cache/uv", "~/.local/share/uv/python", ".git")
@@ -161,6 +161,9 @@ def project_conf(config, project):
     conf["host_pids"] = table.get(
         "host_pids", defaults.get("host_pids", False)
     )
+    conf["persistent_home"] = table.get(
+        "persistent_home", defaults.get("persistent_home", True)
+    )
     return conf
 
 
@@ -212,7 +215,15 @@ def bwrap_args(project, real, conf, home, cwd, pycache):
     if not conf.get("host_pids"):
         args.append("--unshare-pid")
     args += ["--unshare-ipc", "--proc", "/proc"]
-    args += ["--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", home]
+    args += ["--dev", "/dev", "--tmpfs", "/tmp"]
+    persistent = conf.get("persistent_home", True)
+    if persistent:
+        # A home of its own, which lasts as long as the venv.
+        venv_home = os.path.join(venv, "home")
+        os.makedirs(venv_home, exist_ok=True)
+        args += ["--bind", venv_home, home]
+    else:
+        args += ["--tmpfs", home]
 
     args += ["--bind", project, project]
     args += ["--ro-bind", venv, venv]
@@ -230,12 +241,9 @@ def bwrap_args(project, real, conf, home, cwd, pycache):
         os.makedirs(pycache + project, exist_ok=True)
         for flag, path in binds:
             args += [flag + "-try", pycache + path, pycache + path]
-    else:
-        # .venv is read-only, Python can't save .pyc files there. Not
-        # shared: a project could plant them for another one.
-        pycache = home + "/.cache/venvcage/pycache" + project
-        os.makedirs(pycache, exist_ok=True)
-        args += ["--bind", pycache, pycache]
+    elif persistent:
+        # .venv is read-only, Python can't save .pyc files there.
+        pycache = home + "/.cache/pycache"
         args += ["--setenv", "PYTHONPYCACHEPREFIX", pycache]
 
     inside = cwd == project or cwd.startswith(project + "/")
@@ -264,7 +272,7 @@ def check_venv(project):
 
     # A symlink sits in the writable project: sandboxed code could
     # point it somewhere else.
-    for path in (".venv", ".venv/bin"):
+    for path in (".venv", ".venv/bin", ".venv/home"):
         path = os.path.join(project, path)
         if os.path.islink(path):
             die(f"{path} is a symlink, not supported")

@@ -8,23 +8,25 @@ What a caged venv can see
 - its ``.venv`` and ``.git``, read-only
 - ``/usr`` and ``/etc``, read-only
 - the uv cache and the interpreters downloaded by uv, read-only
-- its own bytecode cache, under ``~/.cache/venvcage``, read-write
+- a home directory of its own, read-write. It is ``.venv/home`` on disk, so
+  what is written there is found again at the next run, and goes away with the
+  venv. ``persistent_home = false`` makes it an empty one at every start
 - the paths listed in the :doc:`config file <configuration>`
 - your environment variables, except those with ``TOKEN``, ``SECRET``,
   ``PASSWORD``, ``CREDENTIAL`` or ``KEY`` in the name
 - the network
 
-The rest is not there. The home directory and ``/tmp`` are empty ones, ``/dev``
-has the basic devices only, and ``/run`` holds nothing but the DNS resolver's
-files, hence no D-Bus, keyring or SSH agent socket. ``/proc`` lists only the
-processes started inside.
+The rest is not there. ``/tmp`` is an empty one, ``/dev`` has the basic devices
+only, and ``/run`` holds nothing but the DNS resolver's files, hence no D-Bus,
+keyring or SSH agent socket. ``/proc`` lists only the processes started inside.
 
 What keeps it that way
 ----------------------
 
-- **.venv is read-only.** A package can't replace the launcher, or patch
-  another package. It also can't touch uv's cache, which every other venv
-  shares, and to which the installed files may be hard-linked.
+- **.venv is read-only**, except for the ``home`` directory in it. A package
+  can't replace the launcher, or patch another package. It also can't touch
+  uv's cache, which every other venv shares, and to which the installed files
+  may be hard-linked.
 - **The config file is out of reach.** It lives outside every project, and a
   ``rw`` path which contains it is refused. The same goes for ``venvcage.py``.
 - **The launcher looks nothing up in PATH.** It holds the full path of its
@@ -45,6 +47,9 @@ What it doesn't protect from
   ``Makefile`` or ``setup.py``, and those run unsandboxed the next time you use
   them. ``.git`` is read-only by default, which covers the git hooks. See
   :doc:`recipes` for the rest.
+- **What stays in the sandbox's home.** A file left there by a dependency is
+  still there at the next run of the same project, unless ``persistent_home``
+  is off.
 - **Installs.** ``uv sync``, ``uv pip install`` and source builds run outside
   the sandbox.
 - **Other programs in .venv/bin.** What the caged Python starts is in the
@@ -75,7 +80,8 @@ Limitations
   interpreter). A venv made by ``python -m venv`` is refused.
 - ``pip install`` from inside the venv fails, ``.venv`` is read-only. Install
   with uv, which runs outside.
-- ``.venv`` must be a real directory, not a symlink.
+- ``.venv`` must be a real directory, not a symlink. The same goes for
+  ``.venv/bin`` and ``.venv/home``.
 - ``venvcage.py`` can't be inside a project it cages.
 - It can't start from a program that is itself confined in a way that forbids
   user namespaces (an editor under AppArmor, a container), unless the profile

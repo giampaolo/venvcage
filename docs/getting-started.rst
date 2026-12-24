@@ -27,7 +27,7 @@ for the project:
     [~/src/myproject]
 
 There is nothing else to do. From now on the venv's Python starts in the
-sandbox, where your home directory is nearly empty. E.g.:
+sandbox, where the home directory is not yours but a nearly empty one. E.g.:
 
 .. code-block:: console
 

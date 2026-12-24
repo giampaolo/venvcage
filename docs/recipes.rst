@@ -80,14 +80,8 @@ Bytecode cache
 --------------
 
 ``.venv`` is read-only, so Python can't save ``.pyc`` files next to the
-installed packages. venvcage sends them to a directory of its own instead, one
-per project:
-
-.. code-block:: none
-
-    ~/.cache/venvcage/pycache/home/me/src/myproject
-
-It is safe to delete, and it is not removed when the project goes away.
+installed packages. venvcage sends them to ``~/.cache/pycache`` in the
+sandbox's home, which is ``.venv/home/.cache/pycache`` on disk.
 
 If ``PYTHONPYCACHEPREFIX`` is set already, that directory is used instead, and
 the project's part of it is made writable in the sandbox.

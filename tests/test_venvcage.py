@@ -33,6 +33,7 @@ class TestConfig:
             "drop_env": drop,
             "keep_env": [],
             "host_pids": True,
+            "persistent_home": True,
         }
         assert venvcage.project_conf(config, "/p/other") == {
             "ro": [*uv, "/p/other/.git", "/opt/tools"],
@@ -41,6 +42,7 @@ class TestConfig:
             "drop_env": drop,
             "keep_env": [],
             "host_pids": False,
+            "persistent_home": True,
         }
         assert venvcage.project_conf(config, "/p/nope") is None
 
@@ -173,7 +175,7 @@ class TestBwrapArgs:
         assert args[args.index("--remount-ro") + 1] == bin
         assert (self.extra, self.extra) in ro
         assert ("/nonexistent", "/nonexistent") not in ro
-        assert rw == [(p, p)]
+        assert rw == [(p + "/.venv/home", "/home/x"), (p, p)]
         assert (p + "/.venv", p + "/.venv") in ro
         assert ro.index((p + "/.venv", p + "/.venv")) < ro.index(
             (bin + "/pytest", bin + "/pytest")
@@ -326,8 +328,43 @@ class TestSandbox:
         code = "import os; open('.git/f', 'w'); print(os.environ['MY_TOKEN'])"
         assert self.py(code).stdout == "x\n"
 
-    def test_own_pycache(self):
-        # .venv is read-only: the .pyc files go in a cache of ours.
+    def test_home(self):
+        # Not the real one, but it persists: it's .venv/home.
+        self.write_config(f"[{self.project}]\n")
+        assert self.install().returncode == 0
+        code = (
+            "import os\n"
+            "print(sorted(os.listdir(os.path.expanduser('~'))))\n"
+            "open(os.path.expanduser('~/kept'), 'w').close()\n"
+        )
+        assert self.py(code).stdout == "['.cache', 'my proj']\n"
+        assert self.py(code).stdout == "['.cache', 'kept', 'my proj']\n"
+        assert os.path.exists(self.project + "/.venv/home/kept")
+        assert not os.path.exists(self.home + "/kept")
+
+    def test_symlinked_home_refused(self):
+        self.write_config(f"[{self.project}]\n")
+        assert self.install().returncode == 0
+        os.symlink(self.home, self.project + "/.venv/home")
+        ret = self.py("import os; print(os.listdir(os.path.expanduser('~')))")
+        assert ret.returncode == 1
+        assert ret.stdout == ""
+        assert ".venv/home is a symlink" in ret.stderr
+
+    def test_home_not_persistent(self):
+        self.write_config(f"[{self.project}]\npersistent_home = false\n")
+        assert self.install().returncode == 0
+        code = (
+            "import os, sys\n"
+            "print(os.listdir(os.path.expanduser('~')), sys.pycache_prefix)\n"
+            "open(os.path.expanduser('~/kept'), 'w').close()\n"
+        )
+        assert self.py(code).stdout == "['my proj'] None\n"
+        assert self.py(code).stdout == "['my proj'] None\n"
+        assert not os.path.exists(self.project + "/.venv/home")
+
+    def test_pycache(self):
+        # .venv is read-only: the .pyc files go in the sandbox's home.
         venv = os.path.join(self.project, ".venv")
         site = glob.glob(os.path.join(venv, "lib", "*", "site-packages"))[0]
         with open(os.path.join(site, "somepkg.py"), "w") as f:
@@ -335,10 +372,11 @@ class TestSandbox:
         self.write_config(f"[{self.project}]\n")
         assert self.install().returncode == 0
 
-        prefix = self.home + "/.cache/venvcage/pycache" + self.project
+        prefix = self.home + "/.cache/pycache"
         code = "import sys, somepkg; print(sys.pycache_prefix)"
         assert self.py(code).stdout == prefix + "\n"
-        assert glob.glob(prefix + site + "/somepkg.*.pyc")
+        saved = venv + "/home/.cache/pycache" + site
+        assert glob.glob(saved + "/somepkg.*.pyc")
 
     def test_writable_launcher_refused(self):
         repo = os.path.dirname(os.path.abspath(venvcage.__file__))
