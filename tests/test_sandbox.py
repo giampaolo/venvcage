@@ -1,0 +1,300 @@
+"""Tests for the sandbox and the launcher."""
+
+import glob
+import os
+import tempfile
+
+import pytest
+
+import venvcage
+
+from . import REAL_PYTHON
+from . import CagedVenvTestCase
+from . import VenvcageTestCase
+from . import read
+from . import write
+
+
+class TestAppArmor(VenvcageTestCase):
+    def test_parse_label(self):
+        parse = venvcage.parse_apparmor_label
+        assert parse("unconfined") == ["unconfined"]
+        assert parse("foo (enforce)") == ["foo"]
+        assert parse("foo//&bar (enforce)") == ["foo", "bar"]
+        assert parse("foo (complain)") == []
+        assert parse("foo//&bar (mixed)") == []
+
+
+class TestEnv(VenvcageTestCase):
+    def test_filter_env(self):
+        environ = {"PATH": "/bin", "MY_TOKEN": "x", "OTHER_TOKEN": "y"}
+        assert venvcage.filter_env(environ, [], []) == environ
+        env = venvcage.filter_env(environ, ["*token*"], ["OTHER_TOKEN"])
+        assert env == {"PATH": "/bin", "OTHER_TOKEN": "y"}
+        assert venvcage.filter_env(environ, ["*"], ["PATH"]) == {
+            "PATH": "/bin"
+        }
+
+
+class TestBwrapArgs(VenvcageTestCase):
+    def setUp(self):
+        super().setUp()
+        self.project = os.path.join(self.tmp, "proj")
+        self.extra = os.path.join(self.tmp, "extra")
+        bin = os.path.join(self.project, ".venv", "bin")
+        os.makedirs(bin)
+        os.makedirs(self.extra)
+        for name in ("python", "pytest"):
+            write(os.path.join(bin, name), "")
+        os.symlink("python", os.path.join(bin, "python3"))
+
+    def pairs(self, args, flag):
+        return [
+            (args[i + 1], args[i + 2]) for i, a in enumerate(args) if a == flag
+        ]
+
+    def bwrap_args(self, conf, home, pycache=None):
+        return venvcage.bwrap_args(
+            self.project, REAL_PYTHON, conf, home, "/", pycache
+        )
+
+    def test_host_pids(self):
+        conf = {"ro": [], "rw": [], **venvcage.CONFIG_BOOLS}
+        assert "--unshare-pid" in self.bwrap_args(conf, self.tmp)
+        conf["host_pids"] = True
+        assert "--unshare-pid" not in self.bwrap_args(conf, self.tmp)
+
+    def test_binds(self):
+        p = self.project
+        pycache = os.path.join(self.tmp, "pyc")
+        conf = {"ro": [self.extra, "/nonexistent"], "rw": []}
+        conf.update(venvcage.CONFIG_BOOLS)
+        args = self.bwrap_args(conf, "/home/x", pycache)
+        ro = self.pairs(args, "--ro-bind")
+        rw = self.pairs(args, "--bind")
+        assert ("/usr", "/usr") in ro
+        bin = p + "/.venv/bin"
+        assert self.pairs(args, "--symlink")[-2:] == [
+            (REAL_PYTHON, bin + "/python"),
+            ("python", bin + "/python3"),
+        ]
+        assert (bin + "/pytest", bin + "/pytest") in ro
+        assert args[args.index("--remount-ro") + 1] == bin
+        assert (self.extra, self.extra) in ro
+        assert ("/nonexistent", "/nonexistent") not in ro
+        assert rw == [(p + "/.venv/home", "/home/x"), (p, p)]
+        assert (p + "/.venv", p + "/.venv") in ro
+        assert ro.index((p + "/.venv", p + "/.venv")) < ro.index(
+            (bin + "/pytest", bin + "/pytest")
+        )
+        assert args.index("--bind") < args.index(p + "/.venv")
+        assert "/sys" not in args
+        assert "--unshare-ipc" in args
+        assert self.pairs(args, "--bind-try") == [(pycache + p, pycache + p)]
+        assert os.path.isdir(pycache + p)
+        assert args[args.index("--tmpfs") + 1] == "/tmp"
+        assert "/home/x" in args
+        assert args[args.index("--chdir") + 1] == p
+        assert args[-1] == "--"
+        assert args.index("--tmpfs") < args.index("--bind")
+
+
+class TestSandbox(CagedVenvTestCase):
+    def test_isolation(self):
+        self.cage()
+        code = (
+            "import os, sys\n"
+            f"print(os.path.exists({self.home + '/secret'!r}))\n"
+            "open('made-inside', 'w').close()\n"
+            "print(sys.prefix != sys.base_prefix)\n"
+            "print(os.getcwd())\n"
+            "sys.exit(3)\n"
+        )
+        ret = self.py(code, exe=self.python + "3", cwd="/")
+        assert ret.stdout.split("\n")[:3] == ["False", "True", self.project]
+        assert ret.returncode == 3
+        assert os.path.exists(os.path.join(self.project, "made-inside"))
+
+    def test_launcher_is_protected(self):
+        self.cage()
+        code = (
+            "import os, sys\n"
+            "for fun, arg in ((os.unlink, sys.executable),\n"
+            "                 (os.mkdir, sys.prefix + '/x')):\n"
+            "    try:\n"
+            "        fun(arg)\n"
+            "    except OSError:\n"
+            "        print('refused')\n"
+        )
+        assert self.py(code).stdout.split() == ["refused", "refused"]
+        assert read(self.python).split("\n")[1] == venvcage.STUB_MARK
+
+    def test_run_not_listed(self):
+        self.cage()
+        self.write_config("")
+        ret = self.py("print('ran')")
+        self.assert_refused(ret, "not listed")
+
+    def test_bwrap_not_from_path(self):
+        self.write_config("")
+        assert self.install().returncode == 0
+        fake = os.path.join(self.tmp, "fake")
+        os.mkdir(fake)
+        write(os.path.join(fake, "bwrap"), "#!/bin/sh\necho hijacked\n")
+        os.chmod(os.path.join(fake, "bwrap"), 0o755)
+        self.env["PATH"] = fake + os.pathsep + self.env["PATH"]
+
+        assert self.py("print('ran')").stdout == "ran\n"
+
+    def test_confined_by(self):
+        profiles = venvcage.apparmor_profiles()
+        if not profiles:
+            pytest.skip("no AppArmor")
+        self.cage(f"confined_by = {profiles[0]}\n")
+        secret = os.path.join(self.home, "secret")
+        code = f"import sys; print(sys.prefix); print(open({secret!r}).read())"
+        ret = self.py(code)
+        assert ret.stdout.split("\n")[:2] == [self.venv, "x"]
+
+    def test_secret_env_dropped(self):
+        self.env.update(
+            GITHUB_TOKEN="x", MY_API_KEY="x", FOO="y", OTHER_KEY="z"
+        )
+        self.cage(
+            "drop_env = *TOKEN*\n           *key*\nkeep_env = OTHER_KEY\n"
+        )
+        code = (
+            "import os\n"
+            "names = ('GITHUB_TOKEN', 'MY_API_KEY', 'FOO', 'OTHER_KEY')\n"
+            "print([os.environ.get(name) for name in names])\n"
+        )
+        assert self.py(code).stdout == "[None, None, 'y', 'z']\n"
+
+    def test_builtin_defaults(self):
+        os.mkdir(os.path.join(self.project, ".git"))
+        self.env["MY_TOKEN"] = "x"
+        self.cage()
+        ret = self.py("open('.git/f', 'w')")
+        self.assert_read_only(ret)
+        code = "import os; print(os.environ.get('MY_TOKEN'))"
+        assert self.py(code).stdout == "None\n"
+
+    def test_builtin_defaults_off(self):
+        os.mkdir(os.path.join(self.project, ".git"))
+        self.env["MY_TOKEN"] = "x"
+        self.cage("rw = .git\nkeep_env = my_*\n")
+        code = "import os; open('.git/f', 'w'); print(os.environ['MY_TOKEN'])"
+        assert self.py(code).stdout == "x\n"
+
+    def test_home(self):
+        # Not the real one, but it persists: it's .venv/home.
+        self.cage()
+        code = (
+            "import os\n"
+            "print(sorted(os.listdir(os.path.expanduser('~'))))\n"
+            "open(os.path.expanduser('~/kept'), 'w').close()\n"
+        )
+        assert self.py(code).stdout == "['.cache', 'my proj']\n"
+        assert self.py(code).stdout == "['.cache', 'kept', 'my proj']\n"
+        assert os.path.exists(self.project + "/.venv/home/kept")
+        assert not os.path.exists(self.home + "/kept")
+
+    def test_home_not_persistent(self):
+        self.cage("persistent_home = false\n")
+        code = (
+            "import os, sys\n"
+            "print(os.listdir(os.path.expanduser('~')), sys.pycache_prefix)\n"
+            "open(os.path.expanduser('~/kept'), 'w').close()\n"
+        )
+        assert self.py(code).stdout == "['my proj'] None\n"
+        assert self.py(code).stdout == "['my proj'] None\n"
+        assert not os.path.exists(self.project + "/.venv/home")
+
+    def test_symlinked_home_refused(self):
+        self.cage()
+        os.symlink(self.home, self.project + "/.venv/home")
+        ret = self.py("import os; print(os.listdir(os.path.expanduser('~')))")
+        self.assert_refused(ret, ".venv/home is a symlink")
+
+    def test_pycache(self):
+        # .venv is read-only: the .pyc files go in the sandbox's home.
+        pattern = os.path.join(self.venv, "lib", "*", "site-packages")
+        site = glob.glob(pattern)[0]
+        write(os.path.join(site, "somepkg.py"), "x = 1\n")
+        self.cage()
+
+        prefix = self.home + "/.cache/pycache"
+        code = "import sys, somepkg; print(sys.pycache_prefix)"
+        assert self.py(code).stdout == prefix + "\n"
+        saved = self.venv + "/home/.cache/pycache" + site
+        assert glob.glob(saved + "/somepkg.*.pyc")
+
+    def test_nested_binds(self):
+        # A path inside another keeps its own mode.
+        os.makedirs(os.path.join(self.home, "data/secret"))
+        os.makedirs(os.path.join(self.home, "docs/out"))
+        self.cage(
+            f"rw = {self.home}/data\n     {self.home}/docs/out\n"
+            f"ro = {self.home}/data/secret\n     {self.home}/docs\n"
+        )
+
+        code = "open({!r} + '/f', 'w'); print('wrote')"
+        ret = self.py(code.format(self.home + "/data/secret"))
+        self.assert_read_only(ret)
+        assert self.py(code.format(self.home + "/data")).stdout == "wrote\n"
+        ret = self.py(code.format(self.home + "/docs"))
+        self.assert_read_only(ret)
+        ret = self.py(code.format(self.home + "/docs/out"))
+        assert ret.stdout == "wrote\n"
+
+    def test_relative_bind(self):
+        # Relative to the project.
+        os.mkdir(os.path.join(self.project, "locked"))
+        self.cage("ro = locked\n")
+        ret = self.py("open('locked/f', 'w')")
+        self.assert_read_only(ret)
+
+    def test_bind_over_venv_refused(self):
+        link = os.path.join(self.home, "link")
+        os.symlink(self.project, link)
+        for path in (self.project, self.home, self.venv + "/lib", link):
+            with self.subTest(path=path):
+                self.write_config(f"[{self.project}]\nrw = {path}\n")
+                ret = self.install()
+                self.assert_refused(ret, "rw")
+                assert os.path.islink(self.python)
+
+        self.cage()
+        self.write_config(f"[{self.project}]\nro = {self.home}\n")
+        ret = self.py("print('ran')")
+        self.assert_refused(ret, "ro")
+
+    def test_bind_through_symlink_refused(self):
+        path = os.path.join(self.project, "later")
+        self.cage(f"ro = {path}\n")
+
+        # What sandboxed code could do. /dev/shm is empty inside.
+        os.symlink(os.path.relpath("/dev/shm", self.project), path)
+        with tempfile.NamedTemporaryFile(dir="/dev/shm") as f:
+            ret = self.py(f"import os; print(os.path.exists({f.name!r}))")
+        self.assert_refused(ret, "symlink")
+
+    def test_writable_launcher_refused(self):
+        repo = os.path.dirname(os.path.abspath(venvcage.__file__))
+        self.cage()
+        self.write_config(f"[{self.project}]\nrw = {repo}\n")
+        ret = self.py("print('ran')")
+        self.assert_refused(ret, "venvcage.py would be writable")
+
+    def test_writable_config_refused(self):
+        self.cage()
+        self.write_config(f"[{self.project}]\nrw = {self.home}/.config\n")
+        ret = self.py("print('ran')")
+        self.assert_refused(ret, "venvcage.conf would be writable")
+
+    def test_venv_swapped_for_symlink(self):
+        self.cage()
+        os.rename(self.venv, self.venv + ".real")
+        os.symlink(".venv.real", self.venv)
+        ret = self.py("print('ran')")
+        self.assert_refused(ret, "symlink")

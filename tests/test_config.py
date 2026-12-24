@@ -1,0 +1,99 @@
+"""Tests for the config file."""
+
+import contextlib
+import io
+import os
+from unittest import mock
+
+import pytest
+
+import venvcage
+
+from . import VenvcageTestCase
+from . import write
+
+
+class TestConfig(VenvcageTestCase):
+    def setUp(self):
+        super().setUp()
+        env = mock.patch.dict(os.environ, XDG_CONFIG_HOME=self.tmp)
+        self.enterContext(env)
+
+    def test_project_conf(self):
+        config = {
+            "defaults": {"ro": ["/opt/tools"], "confined_by": ["foo"]},
+            "/p/proj/": {
+                "rw": ["/data"],
+                "confined_by": ["bar"],
+                "host_pids": True,
+            },
+            "/p/a/../other": {},
+        }
+        home = os.path.expanduser("~")
+        uv = [home + "/.cache/uv", home + "/.local/share/uv/python"]
+        drop = list(venvcage.DEFAULT_DROP_ENV)
+        assert venvcage.project_conf(config, "/p/proj") == {
+            "ro": [*uv, "/p/proj/.git", "/opt/tools"],
+            "rw": ["/data"],
+            "confined_by": ["foo", "bar"],
+            "drop_env": drop,
+            "keep_env": [],
+            "host_pids": True,
+            "persistent_home": True,
+        }
+        assert venvcage.project_conf(config, "/p/other") == {
+            "ro": [*uv, "/p/other/.git", "/opt/tools"],
+            "rw": [],
+            "confined_by": ["foo"],
+            "drop_env": drop,
+            "keep_env": [],
+            "host_pids": False,
+            "persistent_home": True,
+        }
+        assert venvcage.project_conf(config, "/p/nope") is None
+
+    def load(self, text):
+        write(venvcage.config_path(), text)
+        return venvcage.load_config()
+
+    def test_no_config_file(self):
+        assert venvcage.load_config() == {}
+        venvcage.add_project("/p/proj")
+        assert venvcage.load_config() == {"/p/proj": {}}
+
+    def test_load_config(self):
+        text = (
+            "[defaults]\n"
+            "ro = ~/.cache/uv\n"
+            "     /opt/my tools\n"
+            "\n"
+            "[~/src/proj]\n"
+            "host_pids = true\n"
+            "confined_by = my-editor\n"
+        )
+        assert self.load(text) == {
+            "defaults": {"ro": ["~/.cache/uv", "/opt/my tools"]},
+            "~/src/proj": {"host_pids": True, "confined_by": ["my-editor"]},
+        }
+
+    def test_bad_config(self):
+        bad = ("[p]\nfoo = 1\n", "[p]\nhost_pids = maybe\n", "ro = /x\n")
+        for text in bad:
+            with self.subTest(text=text), pytest.raises(SystemExit):
+                self.load(text)
+
+    def test_bad_config_message(self):
+        bad = {
+            "ro = /x\n": "line 1: no [section] before it",
+            "[p]\nfoo\n": "line 2: can't parse 'foo'",
+            "[p]\n[p]\n": "line 2: [p] is there twice",
+            "[p]\nro = 1\nro = 2\n": "line 3: ro is there twice in [p]",
+        }
+        for text, msg in bad.items():
+            with self.subTest(text=text):
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr):
+                    with pytest.raises(SystemExit):
+                        self.load(text)
+                assert stderr.getvalue().endswith(f"venvcage.conf: {msg}\n")
+                assert stderr.getvalue().count("\n") == 1

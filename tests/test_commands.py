@@ -1,0 +1,246 @@
+"""Tests for the commands."""
+
+import io
+import os
+import shutil
+import subprocess
+import sys
+from unittest import mock
+
+import venvcage
+
+from . import CagedVenvTestCase
+from . import VenvcageTestCase
+from . import parse_rows
+from . import read
+from . import write
+
+
+class TTY(io.StringIO):
+    def isatty(self):
+        return True
+
+
+class TestColor(VenvcageTestCase):
+    def test_color(self):
+        self.enterContext(mock.patch.dict(os.environ))
+        os.environ.pop("NO_COLOR", None)
+        red = venvcage.color("x", venvcage.RED, TTY())
+        assert red == "\033[31mx\033[0m"
+        assert venvcage.color("x", venvcage.RED, io.StringIO()) == "x"
+        os.environ["NO_COLOR"] = "1"
+        assert venvcage.color("x", venvcage.RED, TTY()) == "x"
+
+
+class TestInstall(CagedVenvTestCase):
+    def test_install_adds_project(self):
+        self.write_config("")
+        assert self.install().returncode == 0
+        assert self.install().returncode == 0
+        lines = read(self.config).split("\n")
+        assert lines[-3:] == ["", "[~/my proj]", ""]
+        assert lines.count("[~/my proj]") == 1
+        assert self.py("print('ran')").stdout == "ran\n"
+
+    def test_install_no_config(self):
+        assert self.install().returncode == 0
+        assert read(self.config) == "[~/my proj]\n"
+
+    def test_install_blank_config(self):
+        write(self.config, "\n\n")
+        assert self.install().returncode == 0
+        assert read(self.config) == "[~/my proj]\n"
+
+    def test_install_uv_python(self):
+        # A Python downloaded by uv: visible with no config.
+        bin = os.path.join(self.home, ".local/share/uv/python/cpython/bin")
+        os.makedirs(bin)
+        real = os.path.join(bin, "python3")
+        shutil.copy(os.path.realpath(self.python), real)
+        os.unlink(self.python)
+        os.symlink(real, self.python)
+
+        ret = self.install()
+        assert ret.stderr == ""
+        assert read(self.config) == "[~/my proj]\n"
+
+    def test_install_again(self):
+        self.cage()
+        stub = read(self.python)
+        write(
+            self.python, stub.replace(venvcage.__file__, "/moved/venvcage.py")
+        )
+        assert self.py("print('ran')").returncode != 0
+        assert self.install().returncode == 0
+        assert read(self.python) == stub
+        assert self.py("print('ran')").stdout == "ran\n"
+
+    def test_stdlib_layout_refused(self):
+        self.write_config(f"[{self.project}]\n")
+        bin = os.path.dirname(self.python)
+        shutil.rmtree(bin)
+        shutil.copytree(self.stdlib_layout, bin, symlinks=True)
+        ret = self.install()
+        self.assert_refused(ret, "layout")
+        assert os.path.islink(self.python)
+
+    def test_interpreter_not_visible(self):
+        write(self.config, f"[{self.project}]\n")
+        os.unlink(self.python)
+        os.symlink(os.path.join(self.home, "secret"), self.python)
+        ret = self.install()
+        self.assert_refused(ret, "visible")
+        assert os.path.islink(self.python)
+
+    def test_symlinked_venv_refused(self):
+        self.write_config(f"[{self.project}]\n")
+        os.rename(self.venv, self.venv + ".real")
+        os.symlink(".venv.real", self.venv)
+        ret = self.install()
+        self.assert_refused(ret, "symlink")
+        assert os.path.islink(self.python)
+
+    def test_no_venv(self):
+        os.mkdir(os.path.join(self.tmp, "empty"))
+        for name in ("install", "uninstall"):
+            with self.subTest(name=name):
+                ret = self.cmd(name, "empty", cwd=self.tmp)
+                assert ret.returncode == 1
+                msg = f"venvcage: no .venv in {self.tmp}/empty\n"
+                assert ret.stderr == msg
+        assert not os.path.exists(self.config)
+
+
+class TestUninstall(CagedVenvTestCase):
+    def test_uninstall(self):
+        self.write_config(f"[{self.project}]\n")
+        real = os.readlink(self.python)
+        ret = self.cmd("uninstall", self.project)
+        self.assert_refused(ret, "not installed")
+
+        assert self.install().returncode == 0
+        assert self.cmd("uninstall", self.project).returncode == 0
+        assert os.readlink(self.python) == real
+        code = f"import os; print(os.path.exists({self.home + '/secret'!r}))"
+        assert self.py(code).stdout == "True\n"
+        assert f"[{self.project}]" in read(self.config)
+
+
+class TestList(CagedVenvTestCase):
+    def test_list(self):
+        other = os.path.join(self.home, "other")
+        os.makedirs(os.path.join(other, ".venv", "bin"))
+        self.cage("[~/other]\n[~/gone]\n")
+        ret = self.cmd("list")
+        assert parse_rows(ret.stdout) == [
+            [self.project, "caged"],
+            ["~/other", "NOT caged"],
+            ["~/gone", "missing"],
+        ]
+
+    def test_list_broken_stub(self):
+        self.cage()
+        write(self.python, f"#!/bin/sh\n{venvcage.STUB_MARK}\nexec nothing\n")
+        ret = self.cmd("list")
+        assert ret.returncode == 0
+        assert ret.stdout.split("  ", 1) == [self.project, "broken\n"]
+
+
+class TestShow(CagedVenvTestCase):
+    def test_show(self):
+        self.write_config(f"[{self.project}]\nro = /sys\nhost_pids = true\n")
+        ret = self.cmd("show", self.project)
+        lines = ret.stdout.splitlines()
+        assert lines[0] == "[~/my proj]"
+        assert "ro = ~/.cache/uv" in lines
+        assert "     ~/my proj/.git" in lines
+        assert "     /sys" in lines
+        assert "rw =" in lines
+        assert "drop_env = *TOKEN*" in lines
+        assert lines[-2:] == ["host_pids = true", "persistent_home = true"]
+
+    def test_show_warnings(self):
+        self.write_config(
+            f"[{self.project}]\n"
+            "ro = ~/.cache/uv\n     /nonexistent\n     /usr/share\n"
+            "rw = /usr/share\n"
+        )
+        ret = self.cmd("show", self.project)
+        assert ret.stdout.count("~/.cache/uv") == 1
+        assert ret.stderr.splitlines() == [
+            "warning: ro = ~/.cache/uv is built in, no need to list it",
+            "warning: ro = /nonexistent doesn't exist, it's skipped",
+            "warning: /usr/share is both ro and rw, it's read-only",
+        ]
+
+
+class TestCheck(CagedVenvTestCase):
+    def test_check(self):
+        os.makedirs(os.path.join(self.home, "other", ".venv", "bin"))
+        self.cage("ro = /nonexistent\n[~/other]\n")
+        ret = self.cmd("check")
+        assert ret.returncode == 0
+        rows = [[self.project, "ok"], ["~/other", "NOT caged"]]
+        assert parse_rows(ret.stdout) == rows
+        warning = f"warning: {self.project}: ro = /nonexistent doesn't exist"
+        assert warning + ", it's skipped" in ret.stderr.splitlines()
+
+    def test_check_failed(self):
+        self.cage()
+        os.symlink(self.home, self.project + "/.venv/home")
+        ret = self.cmd("check")
+        assert ret.returncode == 1
+        assert ret.stdout.startswith(f"{self.project}  failed: ")
+        assert ".venv/home is a symlink" in ret.stdout
+
+    def test_check_launcher_gone(self):
+        self.cage()
+        stub = read(self.python)
+        launcher = os.path.realpath(sys.executable)
+        write(
+            self.python,
+            stub.replace(f"exec {launcher} ", "exec /gone/python3 "),
+        )
+        ret = self.cmd("check")
+        assert ret.returncode == 1
+        assert (
+            ret.stdout
+            == f"{self.project}  failed: the launcher's Python is gone"
+            " (/gone/python3), run venvcage install again\n"
+        )
+
+
+class TestCompletion(VenvcageTestCase):
+    def complete(self, script, *words):
+        code = (
+            f"source {script}\n"
+            f"COMP_WORDS=({' '.join(words)})\n"
+            f"COMP_CWORD={len(words) - 1}\n"
+            "_venvcage\n"
+            'echo "${COMPREPLY[@]}"\n'
+        )
+        ret = subprocess.run(
+            ["bash", "-c", code], capture_output=True, text=True, check=True
+        )
+        return ret.stdout.split()
+
+    def test_install(self):
+        self.env["XDG_DATA_HOME"] = self.tmp
+        ret = self.cmd("completion", "bash", "--install")
+        script = os.path.join(
+            self.tmp, "bash-completion", "completions", "venvcage"
+        )
+        assert ret.stdout.strip() == f"wrote {script}"
+        assert self.complete(script, "venvcage", "''") == [
+            "install",
+            "uninstall",
+            "list",
+            "show",
+            "check",
+            "completion",
+        ]
+        assert self.complete(script, "venvcage", "li") == ["list"]
+        assert self.complete(script, "venvcage", "completion", "''") == [
+            "bash",
+            "--install",
+        ]
