@@ -42,17 +42,9 @@ class TestInstall(CagedVenvTestCase):
         assert lines.count("[~/my proj]") == 1
         assert self.py("print('ran')").stdout == "ran\n"
 
-    def test_install_no_config(self):
-        assert self.install().returncode == 0
-        assert read(self.config) == "[~/my proj]\n"
-
-    def test_install_blank_config(self):
-        write(self.config, "\n\n")
-        assert self.install().returncode == 0
-        assert read(self.config) == "[~/my proj]\n"
-
-    def test_install_uv_python(self):
-        # A Python downloaded by uv: visible with no config.
+    def uv_python(self):
+        # A Python downloaded by uv: visible with no config, wherever
+        # the one running the tests is.
         bin = os.path.join(self.home, ".local/share/uv/python/cpython/bin")
         os.makedirs(bin)
         real = os.path.join(bin, "python3")
@@ -60,8 +52,16 @@ class TestInstall(CagedVenvTestCase):
         os.unlink(self.python)
         os.symlink(real, self.python)
 
+    def test_install_no_config(self):
+        self.uv_python()
         ret = self.install()
         assert ret.stderr == ""
+        assert read(self.config) == "[~/my proj]\n"
+
+    def test_install_blank_config(self):
+        self.uv_python()
+        write(self.config, "\n\n")
+        assert self.install().returncode == 0
         assert read(self.config) == "[~/my proj]\n"
 
     def test_install_again(self):

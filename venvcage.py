@@ -102,6 +102,15 @@ def config_error(err):
         return f"line {err.lineno}: no [section] before it"
     if isinstance(err, configparser.ParsingError):
         lineno, line = err.errors[0]
+        if line[:1] in {"'", '"'}:
+            # Older Pythons give the repr() of the line.
+            import ast
+
+            try:
+                line = ast.literal_eval(line)
+            except (ValueError, SyntaxError):
+                # Not a repr(), just a line starting with a quote.
+                pass
         return f"line {lineno}: can't parse {line.strip()!r}"
     if isinstance(err, configparser.DuplicateSectionError):
         return f"line {err.lineno}: [{err.section}] is there twice"

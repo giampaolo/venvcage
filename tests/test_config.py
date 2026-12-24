@@ -1,5 +1,6 @@
 """Tests for the config file."""
 
+import configparser
 import contextlib
 import io
 import os
@@ -81,6 +82,12 @@ class TestConfig(VenvcageTestCase):
         for text in bad:
             with self.subTest(text=text), pytest.raises(SystemExit):
                 self.load(text)
+
+    def test_parsing_error_repr(self):
+        # Older Pythons give the repr() of the line.
+        err = configparser.ParsingError("x")
+        err.append(2, repr("foo\n"))
+        assert venvcage.config_error(err) == "line 2: can't parse 'foo'"
 
     def test_bad_config_message(self):
         bad = {
