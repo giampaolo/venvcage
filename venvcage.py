@@ -350,16 +350,22 @@ def run(argv):
     die("bwrap not found, install bubblewrap")
 
 
-def stub_interpreter(path):
+def parse_stub(path):
     if os.path.islink(path) or not os.path.isfile(path):
         return None
     with open(path, errors="replace") as f:
         lines = f.read().split("\n")
     if lines[1:2] != [STUB_MARK]:
         return None
+
     try:
         args = shlex.split(lines[2])
-        return args[args.index("--run") + 1]
+        pos = args.index("--run")
+        return {
+            "launcher": args[1],
+            "script": args[pos - 1],
+            "real": args[pos + 1],
+        }
     except (ValueError, IndexError):
         msg = f"can't read the interpreter from {path}"
         raise ValueError(msg) from None
@@ -396,12 +402,14 @@ def install(project):
     check_launcher(project, conf)
     # Installed already: write the stub again, this file may have moved.
     try:
-        real = stub_interpreter(python)
+        stub = parse_stub(python)
     except ValueError as err:
         die(f"{err}, recreate the venv")
-    if real is None:
+    if stub is None:
         check_python(python)
         real = os.path.realpath(python)
+    else:
+        real = stub["real"]
     check_aliases(bin)
     visible = ["/usr", *conf["ro"], *conf["rw"]]
     if not any(real.startswith(path + "/") for path in visible):
@@ -433,14 +441,14 @@ def uninstall(project):
     python = os.path.join(project, ".venv", "bin", "python")
     check_venv(project)
     try:
-        real = stub_interpreter(python)
+        stub = parse_stub(python)
     except ValueError as err:
         die(f"{err}, recreate the venv")
-    if real is None:
+    if stub is None:
         die(f"not installed in {project}")
 
     os.unlink(python)
-    os.symlink(real, python)
+    os.symlink(stub["real"], python)
     print(f"{color('uninstalled', GREEN, sys.stdout)} from {project}")
 
 
@@ -483,7 +491,7 @@ def venv_status(project):
         return "missing"
     python = os.path.join(project, ".venv", "bin", "python")
     try:
-        caged = stub_interpreter(python) is not None
+        caged = parse_stub(python) is not None
     except ValueError:
         return "broken"
     return "caged" if caged else "NOT caged"
@@ -503,9 +511,8 @@ def start_error(project):
     import subprocess
 
     python = os.path.join(project, ".venv", "bin", "python")
-    with open(python, errors="replace") as f:
-        args = shlex.split(f.read().split("\n")[2])
-    launcher, script, real = args[1], args[4], args[6]
+    stub = parse_stub(python)
+    launcher, script, real = stub["launcher"], stub["script"], stub["real"]
     again = "run venvcage install again"
     if not os.path.exists(launcher):
         return f"the launcher's Python is gone ({tilde(launcher)}), {again}"
