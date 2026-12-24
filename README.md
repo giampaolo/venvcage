@@ -7,6 +7,9 @@
 
 <p align="center">
   <a href="https://github.com/giampaolo/venvcage/actions/workflows/tests.yml"><img src="https://github.com/giampaolo/venvcage/actions/workflows/tests.yml/badge.svg?branch=master" alt="tests"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="license: MIT"></a>
+  <img src="https://img.shields.io/badge/platform-Linux-lightgrey.svg" alt="platform: Linux">
+  <img src="https://img.shields.io/badge/python-3.11+-blue.svg" alt="Python 3.11+">
 </p>
 
 # venvcage
