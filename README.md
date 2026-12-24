@@ -95,6 +95,9 @@ cd venvcage
 make install
 ```
 
+On Ubuntu 24.04 bubblewrap may need one more step, see
+[Install](docs/install.rst).
+
 ## What it doesn't do
 
 The network is open, so code in the sandbox can still send out what it sees:
