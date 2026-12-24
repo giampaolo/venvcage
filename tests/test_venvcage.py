@@ -114,6 +114,26 @@ class TestConfig:
             assert stderr.getvalue().count("\n") == 1
 
 
+class TTY(io.StringIO):
+    def isatty(self):
+        return True
+
+
+class TestColor:
+    def test_color(self):
+        old = os.environ.pop("NO_COLOR", None)
+        try:
+            red = venvcage.color("x", venvcage.RED, TTY())
+            assert red == "\033[31mx\033[0m"
+            assert venvcage.color("x", venvcage.RED, io.StringIO()) == "x"
+            os.environ["NO_COLOR"] = "1"
+            assert venvcage.color("x", venvcage.RED, TTY()) == "x"
+        finally:
+            del os.environ["NO_COLOR"]
+            if old is not None:
+                os.environ["NO_COLOR"] = old
+
+
 class TestAppArmor:
     def test_parse_label(self):
         parse = venvcage.parse_apparmor_label

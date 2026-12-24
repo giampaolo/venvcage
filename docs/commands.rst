@@ -1,6 +1,9 @@
 Commands
 ========
 
+The output is colored when it goes to a terminal. Set ``NO_COLOR`` to turn that
+off.
+
 ``install``
 --------------------
 

@@ -42,18 +42,32 @@ DEFAULT_DROP_ENV = (
     "*CREDENTIAL*",
     "*KEY*",
 )
+BOLD = "1"
+RED = "31"
+GREEN = "32"
+YELLOW = "33"
+CYAN = "36"
+
 COMMAND = None
 PROJECT = None
 INSTALL = False
 
 
+def color(text, code, file):
+    if not file.isatty() or os.environ.get("NO_COLOR"):
+        return text
+    return f"\033[{code}m{text}\033[0m"
+
+
 def die(msg):
-    print(f"venvcage: {msg}", file=sys.stderr)
+    prefix = color("venvcage:", RED, sys.stderr)
+    print(f"{prefix} {msg}", file=sys.stderr)
     sys.exit(1)
 
 
 def warn(msg):
-    print(f"warning: {msg}", file=sys.stderr)
+    prefix = color("warning:", YELLOW, sys.stderr)
+    print(f"{prefix} {msg}", file=sys.stderr)
 
 
 def normpath(path):
@@ -411,7 +425,7 @@ def install(project):
     with open(python, "w") as f:
         f.write(stub)
     os.chmod(python, 0o755)
-    print(f"installed in {project}")
+    print(f"{color('installed', GREEN, sys.stdout)} in {project}")
 
 
 def uninstall(project):
@@ -427,7 +441,7 @@ def uninstall(project):
 
     os.unlink(python)
     os.symlink(real, python)
-    print(f"uninstalled from {project}")
+    print(f"{color('uninstalled', GREEN, sys.stdout)} from {project}")
 
 
 def show(project):
@@ -436,13 +450,15 @@ def show(project):
     if conf is None:
         die(f"{project} is not listed in the config")
 
-    print(f"[{tilde(project)}]")
+    print(color(f"[{tilde(project)}]", BOLD, sys.stdout))
     for key in CONFIG_LISTS:
         values = [tilde(value) for value in dict.fromkeys(conf[key])]
         sep = "\n" + " " * len(f"{key} = ")
-        print(f"{key} = {sep.join(values)}".rstrip())
+        name = color(key, CYAN, sys.stdout)
+        print(f"{name} = {sep.join(values)}".rstrip())
     for key in CONFIG_BOOLS:
-        print(f"{key} = {str(conf[key]).lower()}")
+        name = color(key, CYAN, sys.stdout)
+        print(f"{name} = {str(conf[key]).lower()}")
 
     builtin = resolve_paths(project, DEFAULT_RO)
     for path in builtin:
@@ -471,7 +487,8 @@ def list_projects():
             status = "caged" if caged else "NOT caged"
         if not os.path.isdir(project):
             status = "missing"
-        print(f"{key.ljust(width)}  {status}")
+        code = GREEN if status == "caged" else RED
+        print(f"{key.ljust(width)}  {color(status, code, sys.stdout)}")
 
 
 def completion():
