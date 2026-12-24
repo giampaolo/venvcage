@@ -1,5 +1,6 @@
 """Tests for the commands."""
 
+import contextlib
 import io
 import os
 import shutil
@@ -12,6 +13,7 @@ import pytest
 
 import venvcage
 import venvcage.stub
+from venvcage import cli
 from venvcage import launcher
 from venvcage.stub import STUB_MARK
 
@@ -75,6 +77,22 @@ class TestInstall(CagedVenvTestCase):
         self.cage()
         bin = os.path.dirname(self.python)
         assert not [x for x in os.listdir(bin) if x.startswith(".python")]
+
+    def test_no_bwrap(self):
+        self.write_config("")
+        config = read(self.config)
+        real = os.readlink(self.python)
+        err = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, self.env, clear=True),
+            mock.patch.object(launcher, "BWRAP", ("/nonexistent/bwrap",)),
+            contextlib.redirect_stderr(err),
+            pytest.raises(SystemExit),
+        ):
+            cli.install(self.project)
+        assert "install bubblewrap" in err.getvalue()
+        assert os.readlink(self.python) == real
+        assert read(self.config) == config
 
     def test_temp_file_cleanup(self):
         # The rename fails: python is a directory here.

@@ -32,6 +32,7 @@ from venvcage.launcher import die
 from venvcage.launcher import error
 from venvcage.launcher import exec_bwrap
 from venvcage.launcher import filter_env
+from venvcage.launcher import find_bwrap
 from venvcage.launcher import load_config
 from venvcage.launcher import normpath
 from venvcage.launcher import project_conf
@@ -73,7 +74,7 @@ def tilde(path):
 def add_project(project):
     path = config_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "a+") as f:
+    with open(path, "a+", encoding="utf-8") as f:
         f.seek(0)
         text = f.read().rstrip()
         f.seek(0)
@@ -94,7 +95,7 @@ def find_section(lines, project):
 
 def remove_project(project):
     path = config_path()
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         lines = f.read().split("\n")
     found = find_section(lines, project)
     if found is None:
@@ -114,7 +115,7 @@ def remove_project(project):
     text = "\n".join(lines[:first] + lines[end:])
     while "\n\n\n" in text:
         text = text.replace("\n\n\n", "\n\n")
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         f.write(text.strip("\n") + "\n" if text.strip() else "")
     return "\n".join(lines[first:end]).strip("\n") + "\n"
 
@@ -164,6 +165,7 @@ def check_visible(real, conf):
 def install(project):
     python = stub.venv_python(project)
     bin = os.path.dirname(python)
+    find_bwrap()
     check_venv(project)
     config = load_config()
     listed = project_conf(config, project) is not None

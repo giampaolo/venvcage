@@ -12,6 +12,7 @@ from venvcage import cli
 from venvcage import launcher
 
 from . import VenvcageTestCase
+from . import parse_rows
 from . import write
 
 
@@ -83,6 +84,26 @@ class TestConfig(VenvcageTestCase):
         for text in bad:
             with self.subTest(text=text), pytest.raises(SystemExit):
                 self.load(text)
+
+    def test_not_utf8(self):
+        with open(os.path.join(self.tmp, "venvcage.conf"), "wb") as f:
+            f.write(b"\xff\xfe")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), pytest.raises(SystemExit):
+            launcher.load_config()
+        assert "is not valid UTF-8" in err.getvalue()
+
+    def test_utf8_in_any_locale(self):
+        write(os.path.join(self.tmp, "venvcage.conf"), "# è\n[~/x]\n")
+        self.env.update(
+            XDG_CONFIG_HOME=self.tmp,
+            LC_ALL="C",
+            PYTHONUTF8="0",
+            PYTHONCOERCECLOCALE="0",
+        )
+        ret = self.cmd("list")
+        assert ret.returncode == 0
+        assert parse_rows(ret.stdout) == [["~/x", "missing"]]
 
     def test_parsing_error_repr(self):
         # Older Pythons give the repr() of the line.

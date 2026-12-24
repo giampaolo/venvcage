@@ -32,6 +32,8 @@ RED = "31"
 GREEN = "32"
 YELLOW = "33"
 CYAN = "36"
+# Not from PATH: .venv/bin comes first there.
+BWRAP = ("/usr/bin/bwrap", "/bin/bwrap")
 
 CONFIG_FILE = None
 
@@ -109,12 +111,14 @@ def load_config():
     )
     parser.optionxform = str
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             parser.read_file(f)
     except FileNotFoundError:
         return {}
     except OSError as err:
         die(f"{path}: {err.strerror}")
+    except UnicodeError:
+        die(f"{path} is not valid UTF-8")
     except configparser.Error as err:
         die(f"{path}: {config_error(err)}")
 
@@ -328,15 +332,18 @@ def confined(conf):
     return confined_by and set(confined_by) & set(apparmor_profiles())
 
 
+def find_bwrap():
+    for path in BWRAP:
+        if os.access(path, os.X_OK):
+            return path
+    die("bwrap not found or not executable, install bubblewrap")
+
+
 def exec_bwrap(project, real, conf, env, cmd):
     home = normpath("~")
     pycache = env.get("PYTHONPYCACHEPREFIX")
     args = bwrap_args(project, real, conf, home, os.getcwd(), pycache)
-    # Not from PATH: .venv/bin comes first there.
-    for bwrap in ("/usr/bin/bwrap", "/bin/bwrap"):
-        if os.path.exists(bwrap):
-            os.execve(bwrap, ["bwrap", *args, *cmd], env)
-    die("bwrap not found, install bubblewrap")
+    os.execve(find_bwrap(), ["bwrap", *args, *cmd], env)
 
 
 # =====================================================================
