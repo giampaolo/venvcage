@@ -30,7 +30,8 @@ complete -F _venvcage venvcage
 """
 
 CONFIG_LISTS = ("ro", "rw", "confined_by", "drop_env", "keep_env")
-CONFIG_BOOLS = ("host_pids", "persistent_home")
+# With the value they have when the config doesn't set them.
+CONFIG_BOOLS = {"host_pids": False, "persistent_home": True}
 # Applied to every project, before what the config says. The paths
 # are fixed: the environment can be set from files in the project.
 DEFAULT_RO = ("~/.cache/uv", "~/.local/share/uv/python", ".git")
@@ -186,12 +187,8 @@ def project_conf(config, project):
     for key in ("confined_by", "drop_env", "keep_env"):
         conf[key] = defaults.get(key, []) + table.get(key, [])
     conf["drop_env"] = [*DEFAULT_DROP_ENV, *conf["drop_env"]]
-    conf["host_pids"] = table.get(
-        "host_pids", defaults.get("host_pids", False)
-    )
-    conf["persistent_home"] = table.get(
-        "persistent_home", defaults.get("persistent_home", True)
-    )
+    for key, value in CONFIG_BOOLS.items():
+        conf[key] = table.get(key, defaults.get(key, value))
     return conf
 
 
@@ -259,11 +256,11 @@ def bwrap_args(project, real, conf, home, cwd, pycache):
             args += ["--ro-bind", path, path]
     resolve = "/run/systemd/resolve"
     args += ["--ro-bind-try", resolve, resolve]
-    if not conf.get("host_pids"):
+    if not conf["host_pids"]:
         args.append("--unshare-pid")
     args += ["--unshare-ipc", "--proc", "/proc"]
     args += ["--dev", "/dev", "--tmpfs", "/tmp"]
-    persistent = conf.get("persistent_home", True)
+    persistent = conf["persistent_home"]
     if persistent:
         # A home of its own, which lasts as long as the venv.
         venv_home = os.path.join(venv, "home")

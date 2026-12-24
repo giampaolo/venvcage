@@ -165,7 +165,7 @@ class TestBwrapArgs:
         ]
 
     def test_host_pids(self):
-        conf = {"ro": [], "rw": []}
+        conf = {"ro": [], "rw": [], **venvcage.CONFIG_BOOLS}
         args = venvcage.bwrap_args(
             self.project, "/usr/bin/python3", conf, self.tmp, "/", None
         )
@@ -180,6 +180,7 @@ class TestBwrapArgs:
         p = self.project
         pycache = os.path.join(self.tmp, "pyc")
         conf = {"ro": [self.extra, "/nonexistent"], "rw": []}
+        conf.update(venvcage.CONFIG_BOOLS)
         args = venvcage.bwrap_args(
             p, "/usr/bin/python3", conf, "/home/x", "/", pycache
         )
