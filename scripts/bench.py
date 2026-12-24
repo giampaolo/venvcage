@@ -36,8 +36,8 @@ def make_venvs(tmp, env):
         sh(["uv", "venv", "-q", "--python", python, venv], env)
         sh(["uv", "pip", "install", "-q", "--python", venv, "pytest"], env)
 
-    launcher = os.path.join(REPO, "venvcage.py")
-    sh([python, launcher, "install", os.path.join(tmp, "caged")], env)
+    cmd = [python, "-m", "venvcage", "install", os.path.join(tmp, "caged")]
+    subprocess.run(cmd, env=env, cwd=REPO, check=True, capture_output=True)
 
 
 def timeit(project, code, env):

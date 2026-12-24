@@ -8,7 +8,8 @@ from unittest import mock
 
 import pytest
 
-import venvcage
+from venvcage import cli
+from venvcage import launcher
 
 from . import VenvcageTestCase
 from . import write
@@ -32,8 +33,8 @@ class TestConfig(VenvcageTestCase):
         }
         home = os.path.expanduser("~")
         uv = [home + "/.cache/uv", home + "/.local/share/uv/python"]
-        drop = list(venvcage.DEFAULT_DROP_ENV)
-        assert venvcage.project_conf(config, "/p/proj") == {
+        drop = list(launcher.DEFAULT_DROP_ENV)
+        assert launcher.project_conf(config, "/p/proj") == {
             "ro": [*uv, "/p/proj/.git", "/opt/tools"],
             "rw": ["/data"],
             "confined_by": ["foo", "bar"],
@@ -42,7 +43,7 @@ class TestConfig(VenvcageTestCase):
             "host_pids": True,
             "persistent_home": True,
         }
-        assert venvcage.project_conf(config, "/p/other") == {
+        assert launcher.project_conf(config, "/p/other") == {
             "ro": [*uv, "/p/other/.git", "/opt/tools"],
             "rw": [],
             "confined_by": ["foo"],
@@ -51,16 +52,16 @@ class TestConfig(VenvcageTestCase):
             "host_pids": False,
             "persistent_home": True,
         }
-        assert venvcage.project_conf(config, "/p/nope") is None
+        assert launcher.project_conf(config, "/p/nope") is None
 
     def load(self, text):
-        write(venvcage.config_path(), text)
-        return venvcage.load_config()
+        write(launcher.config_path(), text)
+        return launcher.load_config()
 
     def test_no_config_file(self):
-        assert venvcage.load_config() == {}
-        venvcage.add_project("/p/proj")
-        assert venvcage.load_config() == {"/p/proj": {}}
+        assert launcher.load_config() == {}
+        cli.add_project("/p/proj")
+        assert launcher.load_config() == {"/p/proj": {}}
 
     def test_load_config(self):
         text = (
@@ -87,7 +88,7 @@ class TestConfig(VenvcageTestCase):
         # Older Pythons give the repr() of the line.
         err = configparser.ParsingError("x")
         err.append(2, repr("foo\n"))
-        assert venvcage.config_error(err) == "line 2: can't parse 'foo'"
+        assert launcher.config_error(err) == "line 2: can't parse 'foo'"
 
     def test_bad_config_message(self):
         bad = {

@@ -48,7 +48,7 @@ Issues = "https://github.com/giampaolo/venvcage/issues"
 Documentation = "https://github.com/giampaolo/venvcage/tree/master/docs"
 
 [project.scripts]
-venvcage = "venvcage:main"
+venvcage = "venvcage.cli:main"
 
 [dependency-groups]
 test = ["pytest", "pytest-instafail", "pytest-xdist"]
@@ -66,7 +66,7 @@ docs = [
 ]
 
 [tool.setuptools]
-py-modules = ["venvcage"]
+packages = ["venvcage"]
 
 [tool.setuptools.dynamic]
 version = { attr = "venvcage.__version__" }

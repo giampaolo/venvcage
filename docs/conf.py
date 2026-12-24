@@ -11,7 +11,7 @@ import time
 _HERE = pathlib.Path(__file__).resolve().parent
 _ROOT_DIR = _HERE.parent
 
-_SOURCE = (_ROOT_DIR / "venvcage.py").read_text()
+_SOURCE = (_ROOT_DIR / "venvcage" / "__init__.py").read_text()
 
 PROJECT_NAME = "venvcage"
 AUTHOR = "Giampaolo Rodola"

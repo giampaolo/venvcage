@@ -50,7 +50,7 @@ venv:  ## Create .venv if missing, install all deps (or GROUP=docs|lint|test).
 
 install:  ## Install the venvcage command for the user, as a uv tool.
 	uv tool install --no-managed-python --editable .
-	$(PYTHON) venvcage.py completion bash --install
+	$(PYTHON) -m venvcage completion bash --install
 
 uninstall:  ## Remove the venvcage command.
 	uv tool uninstall venvcage

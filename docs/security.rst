@@ -28,10 +28,12 @@ What keeps it that way
   uv's cache, which every other venv shares, and to which the installed files
   may be hard-linked.
 - **The config file is out of reach.** It lives outside every project, and a
-  ``rw`` path which contains it is refused. The same goes for ``venvcage.py``.
+  ``rw`` path which contains it is refused. The same goes for venvcage's own
+  files.
 - **The launcher looks nothing up in PATH.** It holds the full path of its
-  interpreter and of ``venvcage.py``, and ``bwrap`` is taken from ``/usr/bin``.
-  A package which ships an executable with one of those names changes nothing.
+  interpreter and of venvcage's own file, and ``bwrap`` is taken from
+  ``/usr/bin``. A package which ships an executable with one of those names
+  changes nothing.
 - **It fails closed.** If the sandbox can't start, the config can't be parsed
   or the project is not listed in it, Python doesn't start. The one exception
   is ``confined_by``, which you opt into.
@@ -82,7 +84,7 @@ Limitations
   with uv, which runs outside.
 - ``.venv`` must be a real directory, not a symlink. The same goes for
   ``.venv/bin`` and ``.venv/home``.
-- ``venvcage.py`` can't be inside a project it cages.
+- venvcage's own files can't be inside a project it cages.
 - It can't start from a program that is itself confined in a way that forbids
   user namespaces (an editor under AppArmor, a container), unless the profile
   is listed in ``confined_by``.

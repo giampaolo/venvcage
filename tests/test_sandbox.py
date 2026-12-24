@@ -6,7 +6,8 @@ import tempfile
 
 import pytest
 
-import venvcage
+from venvcage import cli
+from venvcage import launcher
 
 from . import REAL_PYTHON
 from . import CagedVenvTestCase
@@ -17,7 +18,7 @@ from . import write
 
 class TestAppArmor(VenvcageTestCase):
     def test_parse_label(self):
-        parse = venvcage.parse_apparmor_label
+        parse = launcher.parse_apparmor_label
         assert parse("unconfined") == ["unconfined"]
         assert parse("foo (enforce)") == ["foo"]
         assert parse("foo//&bar (enforce)") == ["foo", "bar"]
@@ -28,10 +29,10 @@ class TestAppArmor(VenvcageTestCase):
 class TestEnv(VenvcageTestCase):
     def test_filter_env(self):
         environ = {"PATH": "/bin", "MY_TOKEN": "x", "OTHER_TOKEN": "y"}
-        assert venvcage.filter_env(environ, [], []) == environ
-        env = venvcage.filter_env(environ, ["*token*"], ["OTHER_TOKEN"])
+        assert launcher.filter_env(environ, [], []) == environ
+        env = launcher.filter_env(environ, ["*token*"], ["OTHER_TOKEN"])
         assert env == {"PATH": "/bin", "OTHER_TOKEN": "y"}
-        assert venvcage.filter_env(environ, ["*"], ["PATH"]) == {
+        assert launcher.filter_env(environ, ["*"], ["PATH"]) == {
             "PATH": "/bin"
         }
 
@@ -54,12 +55,12 @@ class TestBwrapArgs(VenvcageTestCase):
         ]
 
     def bwrap_args(self, conf, home, pycache=None):
-        return venvcage.bwrap_args(
+        return launcher.bwrap_args(
             self.project, REAL_PYTHON, conf, home, "/", pycache
         )
 
     def test_host_pids(self):
-        conf = {"ro": [], "rw": [], **venvcage.CONFIG_BOOLS}
+        conf = {"ro": [], "rw": [], **launcher.CONFIG_BOOLS}
         assert "--unshare-pid" in self.bwrap_args(conf, self.tmp)
         conf["host_pids"] = True
         assert "--unshare-pid" not in self.bwrap_args(conf, self.tmp)
@@ -68,7 +69,7 @@ class TestBwrapArgs(VenvcageTestCase):
         p = self.project
         pycache = os.path.join(self.tmp, "pyc")
         conf = {"ro": [self.extra, "/nonexistent"], "rw": []}
-        conf.update(venvcage.CONFIG_BOOLS)
+        conf.update(launcher.CONFIG_BOOLS)
         args = self.bwrap_args(conf, "/home/x", pycache)
         ro = self.pairs(args, "--ro-bind")
         rw = self.pairs(args, "--bind")
@@ -127,7 +128,7 @@ class TestSandbox(CagedVenvTestCase):
             "        print('refused')\n"
         )
         assert self.py(code).stdout.split() == ["refused", "refused"]
-        assert read(self.python).split("\n")[1] == venvcage.STUB_MARK
+        assert read(self.python).split("\n")[1] == cli.STUB_MARK
 
     def test_run_not_listed(self):
         self.cage()
@@ -147,7 +148,7 @@ class TestSandbox(CagedVenvTestCase):
         assert self.py("print('ran')").stdout == "ran\n"
 
     def test_confined_by(self):
-        profiles = venvcage.apparmor_profiles()
+        profiles = launcher.apparmor_profiles()
         if not profiles:
             pytest.skip("no AppArmor")
         self.cage(f"confined_by = {profiles[0]}\n")
@@ -280,11 +281,11 @@ class TestSandbox(CagedVenvTestCase):
         self.assert_refused(ret, "symlink")
 
     def test_writable_launcher_refused(self):
-        repo = os.path.dirname(os.path.abspath(venvcage.__file__))
+        repo = os.path.dirname(os.path.dirname(launcher.__file__))
         self.cage()
         self.write_config(f"[{self.project}]\nrw = {repo}\n")
         ret = self.py("print('ran')")
-        self.assert_refused(ret, "venvcage.py would be writable")
+        self.assert_refused(ret, "venvcage would be writable")
 
     def test_writable_config_refused(self):
         self.cage()

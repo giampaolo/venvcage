@@ -109,7 +109,7 @@ Some paths are refused, and Python doesn't start:
 
 - one which contains the project's ``.venv``, or is inside it
 - one inside the project which is a symlink, or goes through one
-- a ``rw`` one which contains ``venvcage.py`` itself, or this file
+- a ``rw`` one which contains venvcage's own files, or this file
 
 ``ro`` also works on a path inside the project, which is otherwise writable.
 See :doc:`recipes`.

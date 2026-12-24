@@ -9,9 +9,7 @@ import unittest
 
 import pytest
 
-import venvcage
-
-VENVCAGE_CMD = [sys.executable, venvcage.__file__]
+VENVCAGE_CMD = [sys.executable, "-m", "venvcage"]
 # The venv's interpreter, where a path is enough.
 REAL_PYTHON = "/usr/bin/python3"
 

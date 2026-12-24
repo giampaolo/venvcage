@@ -1,17 +1,44 @@
-"""Run a project's virtualenv inside a bubblewrap sandbox.
+"""The venvcage commands: install, uninstall, sync, list, show, check,
+clean, run, shell, completion.
 
-`venvcage install <project>` replaces <project>/.venv/bin/python with
-a stub. The stub runs this file with --run, which starts the real
-interpreter in a sandbox that sees only the project.
+What the venvcage command runs. The launcher in .venv/bin/python
+doesn't load this file.
 """
 
-import configparser
-import fnmatch
+import argparse
 import os
 import shlex
+import shutil
+import subprocess
 import sys
+import tempfile
 
-__version__ = "0.0.1"
+import venvcage
+from venvcage import __version__
+from venvcage import launcher
+from venvcage.launcher import BOLD
+from venvcage.launcher import CONFIG_BOOLS
+from venvcage.launcher import CONFIG_LISTS
+from venvcage.launcher import CYAN
+from venvcage.launcher import DEFAULT_RO
+from venvcage.launcher import GREEN
+from venvcage.launcher import RED
+from venvcage.launcher import YELLOW
+from venvcage.launcher import check_binds
+from venvcage.launcher import check_launcher
+from venvcage.launcher import check_venv
+from venvcage.launcher import color
+from venvcage.launcher import config_path
+from venvcage.launcher import confined
+from venvcage.launcher import die
+from venvcage.launcher import error
+from venvcage.launcher import exec_bwrap
+from venvcage.launcher import filter_env
+from venvcage.launcher import load_config
+from venvcage.launcher import normpath
+from venvcage.launcher import project_conf
+from venvcage.launcher import resolve_paths
+from venvcage.launcher import sandbox_conf
 
 STUB_MARK = "# venvcage"
 
@@ -55,26 +82,6 @@ _venvcage() {
 complete -F _venvcage venvcage
 """
 
-CONFIG_LISTS = ("ro", "rw", "confined_by", "drop_env", "keep_env")
-# With the value they have when the config doesn't set them.
-CONFIG_BOOLS = {"host_pids": False, "persistent_home": True}
-# Applied to every project, before what the config says. The paths
-# are fixed: the environment can be set from files in the project.
-DEFAULT_RO = ("~/.cache/uv", "~/.local/share/uv/python", ".git")
-DEFAULT_DROP_ENV = (
-    "*TOKEN*",
-    "*SECRET*",
-    "*PASSWORD*",
-    "*PASSWD*",
-    "*CREDENTIAL*",
-    "*KEY*",
-)
-BOLD = "1"
-RED = "31"
-GREEN = "32"
-YELLOW = "33"
-CYAN = "36"
-
 COMMAND = None
 PROJECT = None
 INSTALL = False
@@ -88,29 +95,9 @@ RUN_CMD = []
 # =====================================================================
 
 
-def color(text, code, file):
-    if not file.isatty() or os.environ.get("NO_COLOR"):
-        return text
-    return f"\033[{code}m{text}\033[0m"
-
-
-def error(msg):
-    prefix = color("venvcage:", RED, sys.stderr)
-    print(f"{prefix} {msg}", file=sys.stderr)
-
-
-def die(msg):
-    error(msg)
-    sys.exit(1)
-
-
 def warn(msg):
     prefix = color("warning:", YELLOW, sys.stderr)
     print(f"{prefix} {msg}", file=sys.stderr)
-
-
-def normpath(path):
-    return os.path.normpath(os.path.expanduser(path))
 
 
 def tilde(path):
@@ -123,76 +110,6 @@ def tilde(path):
 # =====================================================================
 # Config
 # =====================================================================
-
-
-def config_path():
-    base = os.environ.get("XDG_CONFIG_HOME") or normpath("~/.config")
-    return os.path.join(base, "venvcage.conf")
-
-
-def config_error(err):
-    if isinstance(err, configparser.MissingSectionHeaderError):
-        return f"line {err.lineno}: no [section] before it"
-    if isinstance(err, configparser.ParsingError):
-        lineno, line = err.errors[0]
-        if line[:1] in {"'", '"'}:
-            # Older Pythons give the repr() of the line.
-            import ast
-
-            try:
-                line = ast.literal_eval(line)
-            except (ValueError, SyntaxError):
-                # Not a repr(), just a line starting with a quote.
-                pass
-        return f"line {lineno}: can't parse {line.strip()!r}"
-    if isinstance(err, configparser.DuplicateSectionError):
-        return f"line {err.lineno}: [{err.section}] is there twice"
-    if isinstance(err, configparser.DuplicateOptionError):
-        return (
-            f"line {err.lineno}: {err.option} is there twice in"
-            f" [{err.section}]"
-        )
-    return err.message
-
-
-def load_config():
-    path = config_path()
-    parser = configparser.ConfigParser(
-        delimiters=("=",),
-        comment_prefixes=("#",),
-        interpolation=None,
-        # No section that applies to all the others, [defaults] is ours.
-        default_section="",
-    )
-    parser.optionxform = str
-    try:
-        with open(path) as f:
-            parser.read_file(f)
-    except FileNotFoundError:
-        return {}
-    except OSError as err:
-        die(f"{path}: {err.strerror}")
-    except configparser.Error as err:
-        die(f"{path}: {config_error(err)}")
-
-    config = {}
-    for name in parser.sections():
-        # Or it'd depend on the current directory.
-        if name != "defaults" and not os.path.isabs(normpath(name)):
-            die(f"{path}: [{name}] must be an absolute path, or start with ~")
-        table = config[name] = {}
-        for key, value in parser[name].items():
-            if key in CONFIG_LISTS:
-                lines = [line.strip() for line in value.splitlines()]
-                table[key] = [line for line in lines if line]
-            elif key in CONFIG_BOOLS:
-                try:
-                    table[key] = parser[name].getboolean(key)
-                except ValueError:
-                    die(f"{path}: {key} in [{name}] must be true or false")
-            else:
-                die(f"{path}: unknown key {key!r} in [{name}]")
-    return config
 
 
 def add_project(project):
@@ -244,36 +161,6 @@ def remove_project(project):
     return "\n".join(lines[first:end]).strip("\n") + "\n"
 
 
-def resolve_paths(project, paths):
-    # A relative path is inside the project.
-    paths = [os.path.join(project, os.path.expanduser(p)) for p in paths]
-    return [normpath(p) for p in paths]
-
-
-def project_conf(config, project):
-    table = None
-    for key in config:
-        if key != "defaults" and normpath(key) == project:
-            table = config[key]
-    if table is None:
-        return None
-
-    defaults = config.get("defaults", {})
-    conf = {}
-    for mode in ("ro", "rw"):
-        paths = defaults.get(mode, []) + table.get(mode, [])
-        conf[mode] = resolve_paths(project, paths)
-    # Listing a built-in path as rw makes it writable.
-    builtin = resolve_paths(project, DEFAULT_RO)
-    conf["ro"] = [p for p in builtin if p not in conf["rw"]] + conf["ro"]
-    for key in ("confined_by", "drop_env", "keep_env"):
-        conf[key] = defaults.get(key, []) + table.get(key, [])
-    conf["drop_env"] = [*DEFAULT_DROP_ENV, *conf["drop_env"]]
-    for key, value in CONFIG_BOOLS.items():
-        conf[key] = table.get(key, defaults.get(key, value))
-    return conf
-
-
 def conf_warnings(project, conf):
     builtin = resolve_paths(project, DEFAULT_RO)
     for path in builtin:
@@ -286,202 +173,6 @@ def conf_warnings(project, conf):
     for path in dict.fromkeys(conf["rw"]):
         if path in conf["ro"]:
             yield f"{tilde(path)} is both ro and rw, it's read-only"
-
-
-# =====================================================================
-# Sandbox
-# =====================================================================
-
-
-def parse_apparmor_label(label):
-    # E.g. "foo (enforce)", or "foo//&bar (enforce)" when stacked.
-    names, _, mode = label.partition(" (")
-    if mode not in {"", "enforce)", "kill)"}:
-        # In complain mode the profile blocks nothing.
-        return []
-    return names.split("//&")
-
-
-def apparmor_profiles():
-    try:
-        with open("/proc/self/attr/apparmor/current") as f:
-            return parse_apparmor_label(f.read().strip())
-    except FileNotFoundError:
-        # No AppArmor.
-        return []
-
-
-def venv_bin_args(bin, real):
-    # Rebuild bin as it was before install: python is a symlink to the
-    # real interpreter again. Some Pythons can't find their stdlib when
-    # they are a copy.
-    args = ["--tmpfs", bin]
-    for name in sorted(os.listdir(bin)):
-        path = os.path.join(bin, name)
-        if name == "python":
-            args += ["--symlink", real, path]
-        elif os.path.islink(path):
-            args += ["--symlink", os.readlink(path), path]
-        else:
-            args += ["--ro-bind", path, path]
-    args += ["--remount-ro", bin]
-    return args
-
-
-def bwrap_args(project, real, conf, home, cwd, pycache):
-    venv = os.path.join(project, ".venv")
-    args = ["--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc"]
-    for path in ("/bin", "/sbin", "/lib", "/lib64"):
-        if os.path.islink(path):
-            args += ["--symlink", os.readlink(path), path]
-        elif os.path.isdir(path):
-            args += ["--ro-bind", path, path]
-    resolve = "/run/systemd/resolve"
-    args += ["--ro-bind-try", resolve, resolve]
-    if not conf["host_pids"]:
-        args.append("--unshare-pid")
-    args += ["--unshare-ipc", "--proc", "/proc"]
-    args += ["--dev", "/dev", "--tmpfs", "/tmp"]
-    persistent = conf["persistent_home"]
-    if persistent:
-        # A home of its own, which lasts as long as the venv.
-        venv_home = os.path.join(venv, "home")
-        os.makedirs(venv_home, exist_ok=True)
-        args += ["--bind", venv_home, home]
-    else:
-        args += ["--tmpfs", home]
-
-    args += ["--bind", project, project]
-    args += ["--ro-bind", venv, venv]
-    args += venv_bin_args(os.path.join(venv, "bin"), real)
-    binds = [("--ro-bind", "/usr"), ("--bind", project)]
-    paths = [(path, "--bind") for path in conf["rw"]]
-    paths += [(path, "--ro-bind") for path in conf["ro"]]
-    # Parents first, or they'd cover the paths inside them.
-    for path, flag in sorted(dict.fromkeys(paths), key=lambda item: item[0]):
-        if os.path.exists(path):
-            args += [flag, os.path.realpath(path), path]
-            binds.append((flag, path))
-
-    if pycache:
-        os.makedirs(pycache + project, exist_ok=True)
-        for flag, path in binds:
-            args += [flag + "-try", pycache + path, pycache + path]
-    elif persistent:
-        # .venv is read-only, Python can't save .pyc files there.
-        pycache = home + "/.cache/pycache"
-        args += ["--setenv", "PYTHONPYCACHEPREFIX", pycache]
-
-    inside = cwd == project or cwd.startswith(project + "/")
-    args += ["--die-with-parent", "--chdir", cwd if inside else project]
-    args.append("--")
-    return args
-
-
-def env_matches(name, patterns):
-    return any(
-        fnmatch.fnmatchcase(name.upper(), pat.upper()) for pat in patterns
-    )
-
-
-def filter_env(environ, drop, keep):
-    env = {}
-    for name, value in environ.items():
-        if not env_matches(name, drop) or env_matches(name, keep):
-            env[name] = value
-    return env
-
-
-def check_venv(project):
-    if not os.path.isdir(os.path.join(project, ".venv")):
-        die(f"no .venv in {project}")
-
-    # A symlink sits in the writable project: sandboxed code could
-    # point it somewhere else.
-    for path in (".venv", ".venv/bin", ".venv/home"):
-        path = os.path.join(project, path)
-        if os.path.islink(path):
-            die(f"{path} is a symlink, not supported")
-
-
-def check_binds(project, conf):
-    # A bind on top of .venv would hide the read-only one.
-    venv = os.path.realpath(os.path.join(project, ".venv"))
-    for mode in ("ro", "rw"):
-        for path in conf[mode]:
-            real = os.path.realpath(path)
-            if os.path.commonpath([real, venv]) in {real, venv}:
-                die(f"{mode} = {path} in the config covers {venv}")
-            # Sandboxed code can make symlinks in the project.
-            inside = path.startswith(project + "/")
-            if (
-                inside
-                and real != os.path.realpath(project) + path[len(project) :]
-            ):
-                die(f"{mode} = {path} in the config goes through a symlink")
-
-
-def check_visible(real, conf):
-    visible = ["/usr", *conf["ro"], *conf["rw"]]
-    if not any(real.startswith(path + "/") for path in visible):
-        die(
-            f"{real} won't be visible in the sandbox: add the directory of"
-            " that Python to ro in the config"
-        )
-
-
-def check_launcher(project, conf):
-    # This file runs outside the sandbox, on every start. The config
-    # says what the sandbox can see.
-    for file in (__file__, config_path()):
-        file = os.path.realpath(file)
-        for path in (project, *conf["rw"]):
-            if file.startswith(os.path.realpath(path) + "/"):
-                die(f"{file} would be writable in the sandbox")
-
-
-# =====================================================================
-# Launcher (--run)
-# =====================================================================
-
-
-def sandbox_conf(project):
-    check_venv(project)
-    conf = project_conf(load_config(), project)
-    if conf is None:
-        die(f"{project} is not listed in the config")
-    check_binds(project, conf)
-    check_launcher(project, conf)
-    return conf
-
-
-def confined(conf):
-    # bwrap can't start under these profiles.
-    confined_by = conf["confined_by"]
-    return confined_by and set(confined_by) & set(apparmor_profiles())
-
-
-def exec_bwrap(project, real, conf, env, cmd):
-    home = normpath("~")
-    pycache = env.get("PYTHONPYCACHEPREFIX")
-    args = bwrap_args(project, real, conf, home, os.getcwd(), pycache)
-    # Not from PATH: .venv/bin comes first there.
-    for bwrap in ("/usr/bin/bwrap", "/bin/bwrap"):
-        if os.path.exists(bwrap):
-            os.execve(bwrap, ["bwrap", *args, *cmd], env)
-    die("bwrap not found, install bubblewrap")
-
-
-def run(argv):
-    real, argv0, *rest = argv
-    argv0 = os.path.abspath(argv0)
-    project = os.path.dirname(os.path.dirname(os.path.dirname(argv0)))
-    conf = sandbox_conf(project)
-
-    env = filter_env(os.environ, conf["drop_env"], conf["keep_env"])
-    if confined(conf):
-        os.execve(real, [argv0, *rest], env)
-    exec_bwrap(project, real, conf, env, [argv0, *rest])
 
 
 # =====================================================================
@@ -529,9 +220,6 @@ def venv_status(project):
 
 
 def write_stub(python, stub):
-    # Not needed by --run.
-    import tempfile
-
     # Through a temp file: the venv always has a working python.
     fd, tmp = tempfile.mkstemp(
         prefix=".python.venvcage-", dir=os.path.dirname(python)
@@ -596,6 +284,15 @@ def check_aliases(bin):
             die(f"unsupported venv layout: {path} is not a symlink to python")
 
 
+def check_visible(real, conf):
+    visible = ["/usr", *conf["ro"], *conf["rw"]]
+    if not any(real.startswith(path + "/") for path in visible):
+        die(
+            f"{real} won't be visible in the sandbox: add the directory of"
+            " that Python to ro in the config"
+        )
+
+
 # =====================================================================
 # Commands
 # =====================================================================
@@ -621,7 +318,7 @@ def install(project):
         os.path.realpath(sys.executable),
         "-I",
         "-S",
-        os.path.abspath(__file__),
+        os.path.abspath(launcher.__file__),
         "--run",
         real,
     ]
@@ -707,9 +404,6 @@ def last_error(ret):
 
 
 def start_error(project):
-    # Not needed by --run.
-    import subprocess
-
     python = venv_python(project)
     stub = parse_stub(python)
     launcher, script, real = stub["launcher"], stub["script"], stub["real"]
@@ -717,7 +411,7 @@ def start_error(project):
     if not os.path.exists(launcher):
         return f"the launcher's Python is gone ({tilde(launcher)}), {again}"
     if not os.path.exists(script):
-        return f"venvcage.py is gone ({tilde(script)}), {again}"
+        return f"venvcage's launcher is gone ({tilde(script)}), {again}"
     if not os.path.exists(real):
         return f"the venv's Python is gone ({tilde(real)}), recreate the venv"
 
@@ -781,9 +475,6 @@ def check():
 
 
 def sync():
-    # Not needed by --run.
-    import subprocess
-
     keys = [key for key in load_config() if key != "defaults"]
     width = max([len(key) for key in keys], default=0)
     failed = False
@@ -792,7 +483,7 @@ def sync():
         before = stub_inode(project)
         # In a process of its own: a project which can't be caged
         # must not stop the others.
-        cmd = [sys.executable, os.path.abspath(__file__), "install", project]
+        cmd = [sys.executable, "-m", "venvcage", "install", project]
         if DRY_RUN:
             cmd.append("--dry-run")
         ret = subprocess.run(cmd, capture_output=True, text=True, check=False)
@@ -838,9 +529,6 @@ def run_command(project, command):
 
 
 def clean_home(project):
-    # Not needed by --run.
-    import shutil
-
     venv = os.path.join(project, ".venv")
     home = os.path.join(venv, "home")
     # No symlinks: they could lead out of the project.
@@ -915,9 +603,9 @@ def find_project():
 def parse_cli():
     global COMMAND, PROJECT, INSTALL, DRY_RUN, ALL, RUN_CMD
 
-    import argparse
-
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser = argparse.ArgumentParser(
+        prog="venvcage", description=venvcage.__doc__.split("\n")[0]
+    )
     parser.add_argument(
         "--version", action="version", version=f"venvcage {__version__}"
     )
@@ -973,8 +661,6 @@ def parse_cli():
 
 
 def main():
-    if sys.argv[1:2] == ["--run"]:
-        run(sys.argv[2:])
     parse_cli()
     if COMMAND == "list":
         list_projects()
@@ -996,7 +682,3 @@ def main():
         install(PROJECT)
     else:
         die(f"{COMMAND}: not implemented")
-
-
-if __name__ == "__main__":
-    main()
