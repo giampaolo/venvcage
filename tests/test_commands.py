@@ -378,6 +378,16 @@ class TestSync(CagedVenvTestCase):
         assert parse_rows(ret.stdout) == [[self.project, "would update"]]
         assert not os.access(self.python, os.X_OK)
 
+    def test_cwd_not_imported(self):
+        # A venvcage.py in the current directory must not be run.
+        self.write_config(f"[{self.project}]\n")
+        marker = os.path.join(self.tmp, "hijacked")
+        fake = f"open({marker!r}, 'w').close()\n"
+        write(os.path.join(self.project, "venvcage.py"), fake)
+        ret = self.cmd("sync", cwd=self.project)
+        assert ret.returncode == 0
+        assert not os.path.exists(marker)
+
     def test_stale_launcher(self):
         self.cage()
         stub = read(self.python)

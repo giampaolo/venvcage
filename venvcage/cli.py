@@ -477,13 +477,19 @@ def check():
 def sync():
     keys = [key for key in load_config() if key != "defaults"]
     width = max([len(key) for key in keys], default=0)
+    # Not -m: it would import a venvcage from the current directory.
+    parent = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    code = (
+        f"import sys; sys.path.insert(0, {parent!r});"
+        " from venvcage.cli import main; main()"
+    )
     failed = False
     for key in keys:
         project = normpath(key)
         before = stub_inode(project)
         # In a process of its own: a project which can't be caged
         # must not stop the others.
-        cmd = [sys.executable, "-m", "venvcage", "install", project]
+        cmd = [sys.executable, "-I", "-c", code, "install", project]
         if DRY_RUN:
             cmd.append("--dry-run")
         ret = subprocess.run(cmd, capture_output=True, text=True, check=False)

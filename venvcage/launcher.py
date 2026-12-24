@@ -298,12 +298,13 @@ def check_binds(project, conf):
 
 
 def check_launcher(project, conf):
-    # This file runs outside the sandbox, on every start. The config
-    # says what the sandbox can see.
+    # The package runs outside the sandbox. The config says what the
+    # sandbox can see.
     for file in (os.path.dirname(__file__), config_path()):
         file = os.path.realpath(file)
         for path in (project, *conf["rw"]):
-            if file.startswith(os.path.realpath(path) + "/"):
+            real = os.path.realpath(path)
+            if os.path.commonpath([file, real]) in {file, real}:
                 die(f"{file} would be writable in the sandbox")
 
 

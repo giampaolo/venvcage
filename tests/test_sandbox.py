@@ -286,10 +286,18 @@ class TestSandbox(CagedVenvTestCase):
         self.write_config(f"[{self.project}]\nrw = {repo}\n")
         ret = self.py("print('ran')")
         self.assert_refused(ret, "venvcage would be writable")
+        # The package directory itself, not only what contains it.
+        package = os.path.dirname(launcher.__file__)
+        self.write_config(f"[{self.project}]\nrw = {package}\n")
+        ret = self.py("print('ran')")
+        self.assert_refused(ret, "venvcage would be writable")
 
     def test_writable_config_refused(self):
         self.cage()
         self.write_config(f"[{self.project}]\nrw = {self.home}/.config\n")
+        ret = self.py("print('ran')")
+        self.assert_refused(ret, "venvcage.conf would be writable")
+        self.write_config(f"[{self.project}]\nrw = {self.config}\n")
         ret = self.py("print('ran')")
         self.assert_refused(ret, "venvcage.conf would be writable")
 
