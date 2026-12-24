@@ -196,6 +196,16 @@ class TestUninstall(CagedVenvTestCase):
         assert self.py(code).stdout == "True\n"
         assert self.project not in read(self.config)
 
+    def test_removes_home(self):
+        self.cage()
+        home = self.venv + "/home"
+        assert self.py("print('ran')").stdout == "ran\n"
+        assert os.listdir(home)
+        ret = self.cmd("uninstall", self.project)
+        lines = [f"uninstalled from {self.project}", f"removed {home}"]
+        assert ret.stdout.splitlines() == lines
+        assert not os.path.exists(home)
+
     def test_removes_section(self):
         self.write_config("")
         defaults = read(self.config)

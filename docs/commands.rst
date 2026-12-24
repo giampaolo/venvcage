@@ -47,6 +47,9 @@ Puts the plain interpreter back, and removes the project's section from the
 config file. If the section had settings, they are printed, so they can be
 pasted back later.
 
+The sandbox's home (``.venv/home``) is deleted too, with all it holds, as
+:ref:`clean <clean>` does.
+
 ``sync``
 -----------------
 
@@ -149,6 +152,8 @@ The warnings are the ones of ``venvcage show``, for all the projects. There is
 one more about the machine, in case the kernel lets a caged program
 :doc:`type into your terminal <security>`. The exit status is 1 if a venv
 failed to start.
+
+.. _clean:
 
 ``clean``
 -----------------

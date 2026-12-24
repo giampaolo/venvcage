@@ -625,6 +625,10 @@ def uninstall(project):
     section = remove_project(project) if listed else None
     if section and section.count("\n") > 1:
         print(f"removed from the config:\n{section}", end="")
+    try:
+        clean_home(project)
+    except ValueError as err:
+        die(err)
 
 
 def show(project):
