@@ -41,6 +41,15 @@ from venvcage.launcher import resolve_paths
 from venvcage.launcher import sandbox_conf
 
 STUB_MARK = "# venvcage"
+STUB = """\
+#!/bin/sh
+{mark}
+if [ ! -x {python} ] || [ ! -e {script} ]; then
+    echo "venvcage: venvcage is not where it was, run venvcage sync" >&2
+    exit 1
+fi
+exec {python} -I -S {script} --run {real} "$0" "$@"
+"""
 
 COMPLETION = """\
 _venvcage() {
@@ -180,6 +189,10 @@ def conf_warnings(project, conf):
 # =====================================================================
 
 
+class UnknownStub(ValueError):
+    pass
+
+
 def parse_stub(path):
     if os.path.islink(path) or not os.path.isfile(path):
         return None
@@ -193,16 +206,17 @@ def parse_stub(path):
         return None
 
     try:
-        args = shlex.split(lines[2])
+        line = next(x for x in lines[2:] if x.startswith("exec "))
+        args = shlex.split(line)
         pos = args.index("--run")
         return {
             "launcher": args[1],
             "script": args[pos - 1],
             "real": args[pos + 1],
         }
-    except (ValueError, IndexError):
+    except (ValueError, IndexError, StopIteration):
         msg = f"can't read the interpreter from {path}"
-        raise ValueError(msg) from None
+        raise UnknownStub(msg) from None
 
 
 def venv_python(project):
@@ -212,11 +226,15 @@ def venv_python(project):
 def venv_status(project):
     if not os.path.isdir(project):
         return "missing"
+    python = venv_python(project)
     try:
-        caged = parse_stub(venv_python(project)) is not None
+        stub = parse_stub(python)
     except ValueError:
         return "broken"
-    return "caged" if caged else "NOT caged"
+    if stub is None:
+        return "NOT caged"
+    # Written by a venvcage which is somewhere else, or an older one.
+    return "caged" if stub_is(python, make_stub(stub["real"])) else "stale"
 
 
 def write_stub(python, stub):
@@ -242,8 +260,19 @@ def stub_is(python, stub):
         return False
 
 
+def make_stub(real):
+    python = os.path.realpath(sys.executable)
+    script = os.path.abspath(launcher.__file__)
+    return STUB.format(
+        mark=STUB_MARK,
+        python=shlex.quote(python),
+        script=shlex.quote(script),
+        real=shlex.quote(real),
+    )
+
+
 def stub_inode(project):
-    if venv_status(project) != "caged":
+    if venv_status(project) not in {"caged", "stale"}:
         return None
     try:
         return os.stat(venv_python(project)).st_ino
@@ -251,16 +280,53 @@ def stub_inode(project):
         return None
 
 
+def python_from_cfg(python):
+    venv = os.path.dirname(os.path.dirname(python))
+    conf = {}
+    try:
+        with open(os.path.join(venv, "pyvenv.cfg")) as f:
+            for line in f:
+                key, _, value = line.partition("=")
+                conf[key.strip()] = value.strip()
+    except (OSError, UnicodeError):
+        return None
+
+    home = conf.get("home", "")
+    version = conf.get("version_info", "").split(".")[:2]
+    if not os.path.isabs(home) or len(version) != 2:
+        return None
+    if not all(x.isdecimal() for x in version):
+        return None
+    path = os.path.realpath(os.path.join(home, "python" + ".".join(version)))
+    if not os.path.isfile(path) or not os.access(path, os.X_OK):
+        return None
+    venv = os.path.realpath(venv)
+    if os.path.commonpath([path, venv]) == venv:
+        return None
+    return path
+
+
+def stub_python(python):
+    try:
+        stub = parse_stub(python)
+    except UnknownStub as err:
+        # A launcher of ours in another format: ask the venv.
+        real = python_from_cfg(python)
+        if real is None:
+            die(f"{err}, recreate the venv")
+        return real
+    except ValueError as err:
+        die(f"{err}, recreate the venv")
+    return None if stub is None else stub["real"]
+
+
 def real_python(python):
     # Twice: another install may turn the symlink into the launcher
     # between the two checks.
     for _ in range(2):
-        try:
-            stub = parse_stub(python)
-        except ValueError as err:
-            die(f"{err}, recreate the venv")
-        if stub is not None:
-            return stub["real"]
+        real = stub_python(python)
+        if real is not None:
+            return real
         try:
             target = os.readlink(python)
         except OSError:
@@ -314,15 +380,7 @@ def install(project):
     check_aliases(bin)
     check_visible(real, conf)
 
-    cmd = [
-        os.path.realpath(sys.executable),
-        "-I",
-        "-S",
-        os.path.abspath(launcher.__file__),
-        "--run",
-        real,
-    ]
-    stub = f'#!/bin/sh\n{STUB_MARK}\nexec {shlex.join(cmd)} "$0" "$@"\n'
+    stub = make_stub(real)
     stale = os.path.islink(python) or not stub_is(python, stub)
     if DRY_RUN:
         todo = stale or not listed
@@ -339,20 +397,17 @@ def install(project):
 def uninstall(project):
     python = venv_python(project)
     listed = project_conf(load_config(), project) is not None
-    stub = None
+    real = None
     # A listed project may have lost its venv, or its directory.
     if not listed or os.path.isdir(os.path.join(project, ".venv")):
         check_venv(project)
-        try:
-            stub = parse_stub(python)
-        except ValueError as err:
-            die(f"{err}, recreate the venv")
-    if stub is None and not listed:
+        real = stub_python(python)
+    if real is None and not listed:
         die(f"not installed in {project}")
 
-    if stub is not None:
+    if real is not None:
         os.unlink(python)
-        os.symlink(stub["real"], python)
+        os.symlink(real, python)
     print(f"{color('uninstalled', GREEN, sys.stdout)} from {project}")
     # Or venvcage sync would cage it again.
     section = remove_project(project) if listed else None
@@ -385,7 +440,7 @@ def show(project):
 
 def print_row(key, width, status):
     code = GREEN if status in {"caged", "ok", "updated"} else RED
-    if status.startswith("would"):
+    if status.startswith(("would", "stale")):
         code = YELLOW
     print(f"{key.ljust(width)}  {color(status, code, sys.stdout)}")
 
@@ -457,10 +512,15 @@ def check():
     for key in keys:
         project = normpath(key)
         status = venv_status(project)
-        if status == "caged":
+        if status in {"caged", "stale"}:
             error = start_error(project)
-            status = f"failed: {error}" if error else "ok"
-            failed = failed or bool(error)
+            if error:
+                status = f"failed: {error}"
+                failed = True
+            elif status == "stale":
+                status = "stale, run venvcage sync"
+            else:
+                status = "ok"
         print_row(key, width, status)
         conf = project_conf(config, project)
         msgs += [f"{key}: {msg}" for msg in conf_warnings(project, conf)]

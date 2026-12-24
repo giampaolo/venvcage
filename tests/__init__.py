@@ -102,6 +102,12 @@ class CagedVenvTestCase(VenvcageTestCase):
         defaults = f"[defaults]\nro = {ro[0]}\n     {ro[1]}\n"
         write(self.config, defaults + text)
 
+    def write_uv_cfg(self, real):
+        cfg = os.path.join(self.venv, "pyvenv.cfg")
+        version = ".".join(str(x) for x in sys.version_info[:3])
+        home = os.path.dirname(real)
+        write(cfg, f"home = {home}\nversion_info = {version}\n")
+
     def install(self):
         return self.cmd("install", self.project)
 

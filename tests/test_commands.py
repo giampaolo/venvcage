@@ -297,6 +297,13 @@ class TestCheck(CagedVenvTestCase):
         assert ret.stdout.startswith(f"{self.project}  failed: ")
         assert ".venv/home is a symlink" in ret.stdout
 
+    def test_check_stale(self):
+        self.cage()
+        write(self.python, read(self.python).replace(" -I -S ", " -S -I "))
+        ret = self.cmd("check")
+        assert ret.returncode == 0
+        assert ret.stdout == f"{self.project}  stale, run venvcage sync\n"
+
     def test_check_launcher_gone(self):
         self.cage()
         stub = read(self.python)
@@ -340,7 +347,9 @@ class TestSync(CagedVenvTestCase):
     def test_unreadable_launcher(self):
         if os.geteuid() == 0:
             pytest.skip("root can read any file")
+        real = os.readlink(self.python)
         self.cage()
+        self.write_uv_cfg(real)
         self.write_config(f"[{self.project}]\n[~/gone]\n")
         os.chmod(self.python, 0)
         ret = self.cmd("sync")
@@ -397,6 +406,59 @@ class TestSync(CagedVenvTestCase):
         assert ret.returncode == 0
         assert parse_rows(ret.stdout) == [[self.project, "updated"]]
         assert read(self.python) == stub
+
+    def test_other_format_launcher(self):
+        # As written by another version of venvcage.
+        real = os.readlink(self.python)
+        self.cage()
+        stub = read(self.python)
+        broken = "\n".join(stub.split("\n")[:2]) + "\nreal=/usr/bin/foo\n"
+        write(self.python, broken)
+        ret = self.cmd("sync")
+        assert parse_rows(ret.stdout)[0][1].startswith("failed: can't read")
+
+        self.write_uv_cfg(real)
+        ret = self.cmd("sync")
+        assert parse_rows(ret.stdout) == [[self.project, "caged"]]
+        assert read(self.python) == stub
+        write(self.python, broken)
+        ret = self.cmd("uninstall", self.project)
+        assert ret.returncode == 0
+        assert os.readlink(self.python) == real
+
+    def test_other_format_bad_cfg(self):
+        real = os.readlink(self.python)
+        home = os.path.dirname(real)
+        self.cage()
+        stub = read(self.python)
+        broken = "\n".join(stub.split("\n")[:2]) + "\nreal=/usr/bin/foo\n"
+        write(self.python, broken)
+        cases = [
+            f"home = {home}\n",
+            "home = /nonexistent\nversion_info = 3.14.0\n",
+            "\xff\xfe = \xff\n",
+        ]
+        for text in cases:
+            with self.subTest(text=text):
+                with open(os.path.join(self.venv, "pyvenv.cfg"), "wb") as f:
+                    f.write(text.encode("latin-1"))
+                ret = self.cmd("sync", cwd=self.project)
+                status = parse_rows(ret.stdout)[0][1]
+                assert status.startswith("failed: can't read the interpreter")
+                assert read(self.python) == broken
+
+    def test_foreign_file_refused(self):
+        real = os.readlink(self.python)
+        self.write_config(f"[{self.project}]\n")
+        self.write_uv_cfg(real)
+        os.unlink(self.python)
+        write(self.python, "#!/bin/sh\n")
+        ret = self.cmd("sync")
+        status = parse_rows(ret.stdout)[0][1]
+        assert status.startswith("failed: unsupported venv layout")
+        ret = self.cmd("uninstall", self.project)
+        assert ret.returncode == 0
+        assert read(self.python) == "#!/bin/sh\n"
 
 
 class TestRun(CagedVenvTestCase):

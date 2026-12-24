@@ -30,7 +30,7 @@ project to ``~/.config/venvcage.conf``. The file is created if it's missing:
     [~/src/myproject]
 
 It can be run again on a project which is caged already, in which case it
-writes the launcher again. This is needed after moving the venvcage checkout.
+writes the launcher again.
 
 The venv is left as it is if it can't be caged, e.g. because it was not created
 by uv, or because its interpreter would not be visible inside the sandbox.
@@ -65,6 +65,12 @@ where it's stale:
     ~/src/monitor       updated
     ~/src/oldproject    failed: no .venv in /home/me/src/oldproject
 
+Run it also after installing venvcage in another place (e.g. from PyPI instead
+of a checkout), or after the Python it runs on changed. The launchers hold the
+full path of venvcage's files, and nothing updates them at install time.
+Upgrading venvcage in place normally needs nothing, unless the new version
+writes a different launcher: ``venvcage list`` shows those as ``stale``.
+
 ``ok`` means there was nothing to do. It doesn't start the venvs:
 ``venvcage check`` does that. The exit status is 1 if a project couldn't be
 caged. To stop caging one, use ``venvcage uninstall``, which also takes it out
@@ -94,10 +100,15 @@ Shows the projects in the config file, and the state of their venv:
     ~/src/otherproject  NOT caged
     ~/src/oldproject    missing
     ~/src/another       broken
+    ~/src/monitor       stale
 
 ``NOT caged`` is what you get after the venv was recreated. ``missing`` means
 the project directory is not there anymore. ``broken`` means the launcher is
-there but can't be read: recreate the venv and install again.
+there but can't be read, e.g. because another version of venvcage wrote it.
+``venvcage sync`` writes it again, taking the interpreter from the venv's
+``pyvenv.cfg``. If that fails too, recreate the venv. ``stale`` means the
+launcher was written by a venvcage which is somewhere else, or by an older one:
+it may still work, and ``venvcage sync`` writes it again.
 
 ``show``
 -----------------

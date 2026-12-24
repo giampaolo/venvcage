@@ -130,6 +130,16 @@ class TestSandbox(CagedVenvTestCase):
         assert self.py(code).stdout.split() == ["refused", "refused"]
         assert read(self.python).split("\n")[1] == cli.STUB_MARK
 
+    def test_venvcage_moved(self):
+        self.cage()
+        path = os.path.abspath(launcher.__file__)
+        stub = read(self.python)
+        assert path in stub
+        write(self.python, stub.replace(path, "/gone/launcher.py"))
+        ret = self.py("pass")
+        self.assert_refused(ret, "venvcage is not where it was")
+        assert "run venvcage sync" in ret.stderr
+
     def test_run_not_listed(self):
         self.cage()
         self.write_config("")
