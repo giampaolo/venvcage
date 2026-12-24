@@ -85,7 +85,9 @@ When the venv is recreated
 
     Recreating the venv (``uv venv``, or ``rm -rf .venv`` followed by
     ``uv sync``) puts the plain interpreter back, and nothing warns you about
-    it: Python runs again outside the sandbox.
+    it: Python runs again outside the sandbox. ``uv sync`` and ``uv run`` also
+    recreate the venv on their own, when its Python no longer matches what the
+    project asks for.
 
 ``venvcage list`` shows it:
 

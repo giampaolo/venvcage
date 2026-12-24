@@ -56,6 +56,12 @@ What it doesn't protect from
   is off.
 - **Installs.** ``uv sync``, ``uv pip install`` and source builds run outside
   the sandbox.
+- **uv run --with and uv run --isolated.** Plain ``uv run`` goes through the
+  launcher and stays caged, but these two don't: uv builds a throwaway
+  environment on the plain interpreter, with the project's packages on its
+  path, and runs it outside the sandbox. A ``.pth`` file shipped by a package
+  runs at every interpreter start, so a dependency reaches your real home there
+  even if you never import it.
 - **Other programs in .venv/bin.** What the caged Python starts is in the
   sandbox too, but a package can ship a plain executable named ``git`` or
   ``make``, and with the venv activated that is the one your shell runs,
@@ -63,10 +69,11 @@ What it doesn't protect from
 - **A Python which is not the venv's.** With the venv not activated,
   ``python3`` in a caged project is the system one, and it runs outside the
   sandbox.
-- **A recreated venv.** ``uv venv`` puts the plain interpreter back, silently.
-  ``uv sync`` and ``uv run`` normally don't, but uv can recreate the venv when
-  its Python no longer matches what the project asks for. ``venvcage list``
-  shows it.
+- **A recreated venv.** Recreating the venv puts the plain interpreter back,
+  and nothing says that the cage is gone. ``uv venv`` does it when asked
+  (recent versions of uv want a confirmation, or ``--clear``). ``uv sync`` and
+  ``uv run`` do it on their own when the venv's Python no longer matches what
+  the project asks for. ``venvcage list`` shows it.
 - **PATH, LD_LIBRARY_PATH or LD_PRELOAD pointing into the project.** The code
   can leave a program or a library there, and it gets loaded outside the
   sandbox, by the launcher too.
