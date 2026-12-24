@@ -10,6 +10,42 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
+authors = [{ name = "Giampaolo Rodola", email = "g.rodola@gmail.com" }]
+keywords = [
+    "bubblewrap",
+    "bwrap",
+    "isolation",
+    "sandbox",
+    "security",
+    "supply-chain",
+    "uv",
+    "venv",
+    "virtualenv",
+]
+# https://pypi.org/classifiers/
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Security",
+    "Topic :: Software Development",
+    "Topic :: Utilities",
+]
+
+# https://docs.pypi.org/project_metadata/
+[project.urls]
+Homepage = "https://github.com/giampaolo/venvcage"
+Source = "https://github.com/giampaolo/venvcage"
+Issues = "https://github.com/giampaolo/venvcage/issues"
+Documentation = "https://github.com/giampaolo/venvcage/tree/master/docs"
 
 [project.scripts]
 venvcage = "venvcage:main"
