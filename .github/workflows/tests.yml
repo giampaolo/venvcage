@@ -24,8 +24,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y bubblewrap
-          # Ubuntu blocks unprivileged user namespaces.
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # Without it the sandbox tests are skipped.
       - name: Check that bwrap works
         run: bwrap --ro-bind / / --unshare-user --unshare-pid true
