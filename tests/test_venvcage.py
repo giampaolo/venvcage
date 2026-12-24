@@ -97,25 +97,14 @@ class TestConfig(VenvcageTestCase):
         }
         assert venvcage.project_conf(config, "/p/nope") is None
 
-    def test_filter_env(self):
-        environ = {"PATH": "/bin", "MY_TOKEN": "x", "OTHER_TOKEN": "y"}
-        assert venvcage.filter_env(environ, [], []) == environ
-        env = venvcage.filter_env(environ, ["*token*"], ["OTHER_TOKEN"])
-        assert env == {"PATH": "/bin", "OTHER_TOKEN": "y"}
-        assert venvcage.filter_env(environ, ["*"], ["PATH"]) == {
-            "PATH": "/bin"
-        }
-
-    def load(self, text=None):
-        if text is not None:
-            write(venvcage.config_path(), text)
-        else:
-            assert venvcage.load_config() == {}
-            venvcage.add_project("/p/proj")
+    def load(self, text):
+        write(venvcage.config_path(), text)
         return venvcage.load_config()
 
     def test_no_config_file(self):
-        assert self.load() == {"/p/proj": {}}
+        assert venvcage.load_config() == {}
+        venvcage.add_project("/p/proj")
+        assert venvcage.load_config() == {"/p/proj": {}}
 
     def test_load_config(self):
         text = (
@@ -152,6 +141,17 @@ class TestConfig(VenvcageTestCase):
                     self.load(text)
             assert stderr.getvalue().endswith(f"venvcage.conf: {msg}\n")
             assert stderr.getvalue().count("\n") == 1
+
+
+class TestEnv(VenvcageTestCase):
+    def test_filter_env(self):
+        environ = {"PATH": "/bin", "MY_TOKEN": "x", "OTHER_TOKEN": "y"}
+        assert venvcage.filter_env(environ, [], []) == environ
+        env = venvcage.filter_env(environ, ["*token*"], ["OTHER_TOKEN"])
+        assert env == {"PATH": "/bin", "OTHER_TOKEN": "y"}
+        assert venvcage.filter_env(environ, ["*"], ["PATH"]) == {
+            "PATH": "/bin"
+        }
 
 
 class TTY(io.StringIO):
