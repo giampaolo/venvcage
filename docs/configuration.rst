@@ -24,6 +24,13 @@ code in the sandbox can't change it and grant itself anything. It is read every
 time Python starts, meaning a change applies to the next run, with no need to
 install again.
 
+Where the file is gets decided by ``venvcage install``, which writes its path
+and the one of your home in the launcher. Setting ``XDG_CONFIG_HOME`` or
+``HOME`` later doesn't change the config file or the home directory a caged
+Python uses. To move the file, move it first, then run ``venvcage sync`` with
+the new ``XDG_CONFIG_HOME`` set. The ``venvcage`` commands themselves look at
+the environment you run them from.
+
 Built-in defaults
 -----------------
 

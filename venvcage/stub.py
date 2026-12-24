@@ -6,17 +6,20 @@ import sys
 import tempfile
 
 from venvcage import launcher
+from venvcage.launcher import config_path
 from venvcage.launcher import die
+from venvcage.launcher import normpath
 
 STUB_MARK = "# venvcage"
 STUB = """\
 #!/bin/sh
 {mark}
+export HOME={home}
 if [ ! -x {python} ] || [ ! -e {script} ]; then
     echo "venvcage: venvcage is not where it was, run venvcage sync" >&2
     exit 1
 fi
-exec {python} -I -S {script} --run {real} "$0" "$@"
+exec {python} -I -S {script} --config {config} --run {real} "$0" "$@"
 """
 
 
@@ -42,7 +45,7 @@ def parse(path):
         pos = args.index("--run")
         return {
             "python": args[1],
-            "launcher": args[pos - 1],
+            "launcher": args[4],
             "real": args[pos + 1],
         }
     except (ValueError, IndexError, StopIteration):
@@ -98,6 +101,8 @@ def make(real):
         mark=STUB_MARK,
         python=shlex.quote(python),
         script=shlex.quote(script),
+        config=shlex.quote(os.path.abspath(config_path())),
+        home=shlex.quote(os.path.abspath(normpath("~"))),
         real=shlex.quote(real),
     )
 

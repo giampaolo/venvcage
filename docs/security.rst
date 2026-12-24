@@ -29,7 +29,9 @@ What keeps it that way
   may be hard-linked.
 - **The config file is out of reach.** It lives outside every project, and a
   ``rw`` path which contains it is refused. The same goes for venvcage's own
-  files.
+  files. The launcher holds the path of the config file and of your home, so a
+  file in the project which sets ``XDG_CONFIG_HOME`` or ``HOME`` for the next
+  start (an editor's settings, a ``.env``) changes nothing.
 - **The launcher looks nothing up in PATH.** It holds the full path of its
   interpreter and of venvcage's own file, and ``bwrap`` is taken from
   ``/usr/bin``. A package which ships an executable with one of those names

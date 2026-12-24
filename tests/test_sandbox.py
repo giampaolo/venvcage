@@ -130,6 +130,27 @@ class TestSandbox(CagedVenvTestCase):
         assert self.py(code).stdout.split() == ["refused", "refused"]
         assert read(self.python).split("\n")[1] == STUB_MARK
 
+    def test_config_not_from_env(self):
+        # The project is writable: it may hold a file setting the
+        # environment of the next start.
+        self.cage()
+        other = os.path.join(self.project, "conf")
+        os.mkdir(other)
+        text = f"[{self.project}]\nro = {self.home}\n"
+        write(os.path.join(other, "venvcage.conf"), text)
+        self.env["XDG_CONFIG_HOME"] = other
+        secret = os.path.join(self.home, "secret")
+        ret = self.py(f"import os; print(os.path.exists({secret!r}))")
+        assert ret.stdout == "False\n"
+
+    def test_home_not_from_env(self):
+        self.cage()
+        other = os.path.join(self.project, "fakehome")
+        os.mkdir(other)
+        self.env["HOME"] = other
+        ret = self.py("import os; print(os.path.expanduser('~'))")
+        assert ret.stdout == self.home + "\n"
+
     def test_venvcage_moved(self):
         self.cage()
         path = os.path.abspath(launcher.__file__)

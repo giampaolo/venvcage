@@ -33,6 +33,8 @@ GREEN = "32"
 YELLOW = "33"
 CYAN = "36"
 
+CONFIG_FILE = None
+
 
 # =====================================================================
 # Utils
@@ -65,6 +67,8 @@ def normpath(path):
 
 
 def config_path():
+    if CONFIG_FILE is not None:
+        return CONFIG_FILE
     base = os.environ.get("XDG_CONFIG_HOME") or normpath("~/.config")
     return os.path.join(base, "venvcage.conf")
 
@@ -353,9 +357,15 @@ def run(argv):
 
 
 def main():
-    if sys.argv[1:2] != ["--run"]:
+    global CONFIG_FILE
+
+    argv = sys.argv[1:]
+    if argv[:1] == ["--config"]:
+        CONFIG_FILE = argv[1]
+        argv = argv[2:]
+    if argv[:1] != ["--run"]:
         die("this is the launcher, use the venvcage command")
-    run(sys.argv[2:])
+    run(argv[1:])
 
 
 if __name__ == "__main__":
