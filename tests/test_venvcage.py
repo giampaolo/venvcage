@@ -294,6 +294,10 @@ class TestSandbox(VenvcageTestCase):
     def install(self):
         return self.cmd("install", self.project)
 
+    def cage(self, extra=""):
+        self.write_config(f"[{self.project}]\n{extra}")
+        assert self.install().returncode == 0
+
     def py(self, code, exe=None, cwd=None):
         return subprocess.run(
             [exe or self.python, "-c", code],
@@ -305,8 +309,7 @@ class TestSandbox(VenvcageTestCase):
         )
 
     def test_isolation(self):
-        self.write_config(f"[{self.project}]\n")
-        assert self.install().returncode == 0
+        self.cage()
         code = (
             "import os, sys\n"
             f"print(os.path.exists({self.home + '/secret'!r}))\n"
@@ -321,8 +324,7 @@ class TestSandbox(VenvcageTestCase):
         assert os.path.exists(os.path.join(self.project, "made-inside"))
 
     def test_launcher_is_protected(self):
-        self.write_config(f"[{self.project}]\n")
-        self.install()
+        self.cage()
         code = (
             "import os, sys\n"
             "for fun, arg in ((os.unlink, sys.executable),\n"
@@ -339,12 +341,9 @@ class TestSandbox(VenvcageTestCase):
         self.env.update(
             GITHUB_TOKEN="x", MY_API_KEY="x", FOO="y", OTHER_KEY="z"
         )
-        self.write_config(
-            f"[{self.project}]\n"
-            "drop_env = *TOKEN*\n           *key*\n"
-            "keep_env = OTHER_KEY\n"
+        self.cage(
+            "drop_env = *TOKEN*\n           *key*\nkeep_env = OTHER_KEY\n"
         )
-        assert self.install().returncode == 0
         code = (
             "import os\n"
             "names = ('GITHUB_TOKEN', 'MY_API_KEY', 'FOO', 'OTHER_KEY')\n"
@@ -355,8 +354,7 @@ class TestSandbox(VenvcageTestCase):
     def test_builtin_defaults(self):
         os.mkdir(os.path.join(self.project, ".git"))
         self.env["MY_TOKEN"] = "x"
-        self.write_config(f"[{self.project}]\n")
-        assert self.install().returncode == 0
+        self.cage()
         ret = self.py("open('.git/f', 'w')")
         self.assert_read_only(ret)
         code = "import os; print(os.environ.get('MY_TOKEN'))"
@@ -365,15 +363,13 @@ class TestSandbox(VenvcageTestCase):
     def test_builtin_defaults_off(self):
         os.mkdir(os.path.join(self.project, ".git"))
         self.env["MY_TOKEN"] = "x"
-        self.write_config(f"[{self.project}]\nrw = .git\nkeep_env = my_*\n")
-        assert self.install().returncode == 0
+        self.cage("rw = .git\nkeep_env = my_*\n")
         code = "import os; open('.git/f', 'w'); print(os.environ['MY_TOKEN'])"
         assert self.py(code).stdout == "x\n"
 
     def test_home(self):
         # Not the real one, but it persists: it's .venv/home.
-        self.write_config(f"[{self.project}]\n")
-        assert self.install().returncode == 0
+        self.cage()
         code = (
             "import os\n"
             "print(sorted(os.listdir(os.path.expanduser('~'))))\n"
@@ -385,15 +381,13 @@ class TestSandbox(VenvcageTestCase):
         assert not os.path.exists(self.home + "/kept")
 
     def test_symlinked_home_refused(self):
-        self.write_config(f"[{self.project}]\n")
-        assert self.install().returncode == 0
+        self.cage()
         os.symlink(self.home, self.project + "/.venv/home")
         ret = self.py("import os; print(os.listdir(os.path.expanduser('~')))")
         self.assert_refused(ret, ".venv/home is a symlink")
 
     def test_home_not_persistent(self):
-        self.write_config(f"[{self.project}]\npersistent_home = false\n")
-        assert self.install().returncode == 0
+        self.cage("persistent_home = false\n")
         code = (
             "import os, sys\n"
             "print(os.listdir(os.path.expanduser('~')), sys.pycache_prefix)\n"
@@ -408,8 +402,7 @@ class TestSandbox(VenvcageTestCase):
         venv = os.path.join(self.project, ".venv")
         site = glob.glob(os.path.join(venv, "lib", "*", "site-packages"))[0]
         write(os.path.join(site, "somepkg.py"), "x = 1\n")
-        self.write_config(f"[{self.project}]\n")
-        assert self.install().returncode == 0
+        self.cage()
 
         prefix = self.home + "/.cache/pycache"
         code = "import sys, somepkg; print(sys.pycache_prefix)"
@@ -419,15 +412,13 @@ class TestSandbox(VenvcageTestCase):
 
     def test_writable_launcher_refused(self):
         repo = os.path.dirname(os.path.abspath(venvcage.__file__))
-        self.write_config(f"[{self.project}]\n")
-        assert self.install().returncode == 0
+        self.cage()
         self.write_config(f"[{self.project}]\nrw = {repo}\n")
         ret = self.py("print('ran')")
         self.assert_refused(ret, "venvcage.py would be writable")
 
     def test_writable_config_refused(self):
-        self.write_config(f"[{self.project}]\n")
-        assert self.install().returncode == 0
+        self.cage()
         self.write_config(f"[{self.project}]\nrw = {self.home}/.config\n")
         ret = self.py("print('ran')")
         self.assert_refused(ret, "venvcage.conf would be writable")
@@ -483,9 +474,7 @@ class TestSandbox(VenvcageTestCase):
         profiles = venvcage.apparmor_profiles()
         if not profiles:
             pytest.skip("no AppArmor")
-        text = f"[{self.project}]\nconfined_by = {profiles[0]}\n"
-        self.write_config(text)
-        assert self.install().returncode == 0
+        self.cage(f"confined_by = {profiles[0]}\n")
         secret = os.path.join(self.home, "secret")
         code = f"import sys; print(sys.prefix); print(open({secret!r}).read())"
         ret = self.py(code)
@@ -493,8 +482,7 @@ class TestSandbox(VenvcageTestCase):
         assert ret.stdout.split("\n")[:2] == [venv, "x"]
 
     def test_run_not_listed(self):
-        self.write_config(f"[{self.project}]\n")
-        self.install()
+        self.cage()
         self.write_config("")
         ret = self.py("print('ran')")
         self.assert_refused(ret, "not listed")
@@ -502,8 +490,7 @@ class TestSandbox(VenvcageTestCase):
     def test_list(self):
         other = os.path.join(self.home, "other")
         os.makedirs(os.path.join(other, ".venv", "bin"))
-        self.write_config(f"[{self.project}]\n[~/other]\n[~/gone]\n")
-        self.install()
+        self.cage("[~/other]\n[~/gone]\n")
         ret = self.cmd("list")
         assert parse_rows(ret.stdout) == [
             [self.project, "caged"],
@@ -539,8 +526,7 @@ class TestSandbox(VenvcageTestCase):
 
     def test_check(self):
         os.makedirs(os.path.join(self.home, "other", ".venv", "bin"))
-        self.write_config(f"[{self.project}]\nro = /nonexistent\n[~/other]\n")
-        self.install()
+        self.cage("ro = /nonexistent\n[~/other]\n")
         ret = self.cmd("check")
         assert ret.returncode == 0
         rows = [[self.project, "ok"], ["~/other", "NOT caged"]]
@@ -549,8 +535,7 @@ class TestSandbox(VenvcageTestCase):
         assert warning + ", it's skipped" in ret.stderr.splitlines()
 
     def test_check_failed(self):
-        self.write_config(f"[{self.project}]\n")
-        self.install()
+        self.cage()
         os.symlink(self.home, self.project + "/.venv/home")
         ret = self.cmd("check")
         assert ret.returncode == 1
@@ -558,8 +543,7 @@ class TestSandbox(VenvcageTestCase):
         assert ".venv/home is a symlink" in ret.stdout
 
     def test_check_launcher_gone(self):
-        self.write_config(f"[{self.project}]\n")
-        self.install()
+        self.cage()
         stub = read(self.python)
         launcher = os.path.realpath(sys.executable)
         write(
@@ -575,8 +559,7 @@ class TestSandbox(VenvcageTestCase):
         )
 
     def test_list_broken_stub(self):
-        self.write_config(f"[{self.project}]\n")
-        self.install()
+        self.cage()
         write(self.python, f"#!/bin/sh\n{venvcage.STUB_MARK}\nexec nothing\n")
         ret = self.cmd("list")
         assert ret.returncode == 0
@@ -592,8 +575,7 @@ class TestSandbox(VenvcageTestCase):
             self.assert_refused(ret, "rw")
             assert os.path.islink(self.python)
 
-        self.write_config(f"[{self.project}]\n")
-        self.install()
+        self.cage()
         self.write_config(f"[{self.project}]\nro = {self.home}\n")
         ret = self.py("print('ran')")
         self.assert_refused(ret, "ro")
@@ -602,12 +584,10 @@ class TestSandbox(VenvcageTestCase):
         # A path inside another keeps its own mode.
         os.makedirs(os.path.join(self.home, "data/secret"))
         os.makedirs(os.path.join(self.home, "docs/out"))
-        self.write_config(
-            f"[{self.project}]\n"
+        self.cage(
             f"rw = {self.home}/data\n     {self.home}/docs/out\n"
             f"ro = {self.home}/data/secret\n     {self.home}/docs\n"
         )
-        assert self.install().returncode == 0
 
         code = "open({!r} + '/f', 'w'); print('wrote')"
         ret = self.py(code.format(self.home + "/data/secret"))
@@ -621,15 +601,13 @@ class TestSandbox(VenvcageTestCase):
     def test_relative_bind(self):
         # Relative to the project.
         os.mkdir(os.path.join(self.project, "locked"))
-        self.write_config(f"[{self.project}]\nro = locked\n")
-        assert self.install().returncode == 0
+        self.cage("ro = locked\n")
         ret = self.py("open('locked/f', 'w')")
         self.assert_read_only(ret)
 
     def test_bind_through_symlink_refused(self):
         path = os.path.join(self.project, "later")
-        self.write_config(f"[{self.project}]\nro = {path}\n")
-        assert self.install().returncode == 0
+        self.cage(f"ro = {path}\n")
 
         # What sandboxed code could do. /dev/shm is empty inside.
         os.symlink(os.path.relpath("/dev/shm", self.project), path)
@@ -664,8 +642,7 @@ class TestSandbox(VenvcageTestCase):
         assert os.path.islink(self.python)
 
     def test_venv_swapped_for_symlink(self):
-        self.write_config(f"[{self.project}]\n")
-        self.install()
+        self.cage()
         venv = os.path.dirname(os.path.dirname(self.python))
         os.rename(venv, venv + ".real")
         os.symlink(".venv.real", venv)
@@ -673,8 +650,7 @@ class TestSandbox(VenvcageTestCase):
         self.assert_refused(ret, "symlink")
 
     def test_install_again(self):
-        self.write_config(f"[{self.project}]\n")
-        self.install()
+        self.cage()
         stub = read(self.python)
         write(
             self.python, stub.replace(venvcage.__file__, "/moved/venvcage.py")
@@ -690,7 +666,7 @@ class TestSandbox(VenvcageTestCase):
         ret = self.cmd("uninstall", self.project)
         self.assert_refused(ret, "not installed")
 
-        self.install()
+        assert self.install().returncode == 0
         assert self.cmd("uninstall", self.project).returncode == 0
         assert os.readlink(self.python) == real
         code = f"import os; print(os.path.exists({self.home + '/secret'!r}))"
