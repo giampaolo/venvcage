@@ -11,6 +11,25 @@ import pytest
 
 import venvcage
 
+VENVCAGE_CMD = [sys.executable, venvcage.__file__]
+# The venv's interpreter, where a path is enough.
+REAL_PYTHON = "/usr/bin/python3"
+
+
+def read(path):
+    with open(path) as f:
+        return f.read()
+
+
+def write(path, text):
+    with open(path, "w") as f:
+        f.write(text)
+
+
+def parse_rows(stdout):
+    rows = [line.split("  ", 1) for line in stdout.splitlines()]
+    return [[key, status.strip()] for key, status in rows]
+
 
 class TestConfig:
     def test_project_conf(self):
@@ -61,8 +80,7 @@ class TestConfig:
         os.environ["XDG_CONFIG_HOME"] = tmp
         try:
             if text is not None:
-                with open(venvcage.config_path(), "w") as f:
-                    f.write(text)
+                write(venvcage.config_path(), text)
             else:
                 assert venvcage.load_config() == {}
                 venvcage.add_project("/p/proj")
@@ -153,7 +171,7 @@ class TestBwrapArgs:
         os.makedirs(bin)
         os.makedirs(self.extra)
         for name in ("python", "pytest"):
-            open(os.path.join(bin, name), "w").close()
+            write(os.path.join(bin, name), "")
         os.symlink("python", os.path.join(bin, "python3"))
 
     def teardown_method(self):
@@ -167,12 +185,12 @@ class TestBwrapArgs:
     def test_host_pids(self):
         conf = {"ro": [], "rw": [], **venvcage.CONFIG_BOOLS}
         args = venvcage.bwrap_args(
-            self.project, "/usr/bin/python3", conf, self.tmp, "/", None
+            self.project, REAL_PYTHON, conf, self.tmp, "/", None
         )
         assert "--unshare-pid" in args
         conf["host_pids"] = True
         args = venvcage.bwrap_args(
-            self.project, "/usr/bin/python3", conf, self.tmp, "/", None
+            self.project, REAL_PYTHON, conf, self.tmp, "/", None
         )
         assert "--unshare-pid" not in args
 
@@ -182,14 +200,14 @@ class TestBwrapArgs:
         conf = {"ro": [self.extra, "/nonexistent"], "rw": []}
         conf.update(venvcage.CONFIG_BOOLS)
         args = venvcage.bwrap_args(
-            p, "/usr/bin/python3", conf, "/home/x", "/", pycache
+            p, REAL_PYTHON, conf, "/home/x", "/", pycache
         )
         ro = self.pairs(args, "--ro-bind")
         rw = self.pairs(args, "--bind")
         assert ("/usr", "/usr") in ro
         bin = p + "/.venv/bin"
         assert self.pairs(args, "--symlink")[-2:] == [
-            ("/usr/bin/python3", bin + "/python"),
+            (REAL_PYTHON, bin + "/python"),
             ("python", bin + "/python3"),
         ]
         assert (bin + "/pytest", bin + "/pytest") in ro
@@ -229,8 +247,7 @@ class TestSandbox:
         self.project = os.path.join(self.home, "my proj")
         os.makedirs(os.path.join(self.home, ".config"))
         os.makedirs(self.project)
-        with open(os.path.join(self.home, "secret"), "w") as f:
-            f.write("x")
+        write(os.path.join(self.home, "secret"), "x")
         venv = os.path.join(self.project, ".venv")
         # Not sys.executable: it may be a venv the sandbox can't see.
         base = os.path.realpath(sys.executable)
@@ -260,12 +277,11 @@ class TestSandbox:
         prefix = sys.base_prefix
         ro = [prefix, os.path.realpath(prefix)]
         defaults = f"[defaults]\nro = {ro[0]}\n     {ro[1]}\n"
-        with open(self.config, "w") as f:
-            f.write(defaults + text)
+        write(self.config, defaults + text)
 
     def cmd(self, *args, cwd=None):
         return subprocess.run(
-            [sys.executable, venvcage.__file__, *args],
+            [*VENVCAGE_CMD, *args],
             env=self.env,
             cwd=cwd,
             capture_output=True,
@@ -315,8 +331,7 @@ class TestSandbox:
             "        print('refused')\n"
         )
         assert self.py(code).stdout.split() == ["refused", "refused"]
-        with open(self.python) as f:
-            assert f.read().split("\n")[1] == venvcage.STUB_MARK
+        assert read(self.python).split("\n")[1] == venvcage.STUB_MARK
 
     def test_secret_env_dropped(self):
         self.env.update(
@@ -392,8 +407,7 @@ class TestSandbox:
         # .venv is read-only: the .pyc files go in the sandbox's home.
         venv = os.path.join(self.project, ".venv")
         site = glob.glob(os.path.join(venv, "lib", "*", "site-packages"))[0]
-        with open(os.path.join(site, "somepkg.py"), "w") as f:
-            f.write("x = 1\n")
+        write(os.path.join(site, "somepkg.py"), "x = 1\n")
         self.write_config(f"[{self.project}]\n")
         assert self.install().returncode == 0
 
@@ -427,8 +441,7 @@ class TestSandbox:
         assert self.install().returncode == 0
         fake = os.path.join(self.tmp, "fake")
         os.mkdir(fake)
-        with open(os.path.join(fake, "bwrap"), "w") as f:
-            f.write("#!/bin/sh\necho hijacked\n")
+        write(os.path.join(fake, "bwrap"), "#!/bin/sh\necho hijacked\n")
         os.chmod(os.path.join(fake, "bwrap"), 0o755)
         self.env["PATH"] = fake + os.pathsep + self.env["PATH"]
 
@@ -438,25 +451,19 @@ class TestSandbox:
         self.write_config("")
         assert self.install().returncode == 0
         assert self.install().returncode == 0
-        with open(self.config) as f:
-            lines = f.read().split("\n")
+        lines = read(self.config).split("\n")
         assert lines[-3:] == ["", "[~/my proj]", ""]
         assert lines.count("[~/my proj]") == 1
         assert self.py("print('ran')").stdout == "ran\n"
 
     def test_install_adds_defaults(self):
         assert self.install().returncode == 0
-        with open(self.config) as f:
-            text = f.read()
-        assert text == "[~/my proj]\n"
+        assert read(self.config) == "[~/my proj]\n"
 
     def test_install_blank_config(self):
-        with open(self.config, "w") as f:
-            f.write("\n\n")
+        write(self.config, "\n\n")
         assert self.install().returncode == 0
-        with open(self.config) as f:
-            text = f.read()
-        assert text == "[~/my proj]\n"
+        assert read(self.config) == "[~/my proj]\n"
 
     def test_install_uv_python(self):
         # A Python downloaded by uv: visible with no config.
@@ -469,14 +476,12 @@ class TestSandbox:
 
         ret = self.install()
         assert ret.stderr == ""
-        with open(self.config) as f:
-            assert f.read() == "[~/my proj]\n"
+        assert read(self.config) == "[~/my proj]\n"
 
     def test_install_keeps_defaults(self):
         self.write_config("")
         assert self.install().returncode == 0
-        with open(self.config) as f:
-            assert "~/.cache/uv" not in f.read()
+        assert "~/.cache/uv" not in read(self.config)
 
     def test_confined_by(self):
         profiles = venvcage.apparmor_profiles()
@@ -506,9 +511,7 @@ class TestSandbox:
         self.write_config(f"[{self.project}]\n[~/other]\n[~/gone]\n")
         self.install()
         ret = self.cmd("list")
-        rows = [line.split("  ", 1) for line in ret.stdout.splitlines()]
-        rows = [[key, status.strip()] for key, status in rows]
-        assert rows == [
+        assert parse_rows(ret.stdout) == [
             [self.project, "caged"],
             ["~/other", "NOT caged"],
             ["~/gone", "missing"],
@@ -546,9 +549,8 @@ class TestSandbox:
         self.install()
         ret = self.cmd("check")
         assert ret.returncode == 0
-        rows = [line.split("  ", 1) for line in ret.stdout.splitlines()]
-        rows = [[key, status.strip()] for key, status in rows]
-        assert rows == [[self.project, "ok"], ["~/other", "NOT caged"]]
+        rows = [[self.project, "ok"], ["~/other", "NOT caged"]]
+        assert parse_rows(ret.stdout) == rows
         warning = f"warning: {self.project}: ro = /nonexistent doesn't exist"
         assert warning + ", it's skipped" in ret.stderr.splitlines()
 
@@ -564,11 +566,12 @@ class TestSandbox:
     def test_check_launcher_gone(self):
         self.write_config(f"[{self.project}]\n")
         self.install()
-        with open(self.python) as f:
-            stub = f.read()
+        stub = read(self.python)
         launcher = os.path.realpath(sys.executable)
-        with open(self.python, "w") as f:
-            f.write(stub.replace(f"exec {launcher} ", "exec /gone/python3 "))
+        write(
+            self.python,
+            stub.replace(f"exec {launcher} ", "exec /gone/python3 "),
+        )
         ret = self.cmd("check")
         assert ret.returncode == 1
         assert (
@@ -580,8 +583,7 @@ class TestSandbox:
     def test_list_broken_stub(self):
         self.write_config(f"[{self.project}]\n")
         self.install()
-        with open(self.python, "w") as f:
-            f.write(f"#!/bin/sh\n{venvcage.STUB_MARK}\nexec nothing\n")
+        write(self.python, f"#!/bin/sh\n{venvcage.STUB_MARK}\nexec nothing\n")
         ret = self.cmd("list")
         assert ret.returncode == 0
         assert ret.stdout.split("  ", 1) == [self.project, "broken\n"]
@@ -657,8 +659,7 @@ class TestSandbox:
         assert os.path.islink(self.python)
 
     def test_interpreter_not_visible(self):
-        with open(self.config, "w") as f:
-            f.write(f"[{self.project}]\n")
+        write(self.config, f"[{self.project}]\n")
         os.unlink(self.python)
         os.symlink(os.path.join(self.home, "secret"), self.python)
         ret = self.install()
@@ -690,14 +691,13 @@ class TestSandbox:
     def test_install_again(self):
         self.write_config(f"[{self.project}]\n")
         self.install()
-        with open(self.python) as f:
-            stub = f.read()
-        with open(self.python, "w") as f:
-            f.write(stub.replace(venvcage.__file__, "/moved/venvcage.py"))
+        stub = read(self.python)
+        write(
+            self.python, stub.replace(venvcage.__file__, "/moved/venvcage.py")
+        )
         assert self.py("print('ran')").returncode != 0
         assert self.install().returncode == 0
-        with open(self.python) as f:
-            assert f.read() == stub
+        assert read(self.python) == stub
         assert self.py("print('ran')").stdout == "ran\n"
 
     def test_uninstall(self):
@@ -712,8 +712,7 @@ class TestSandbox:
         assert os.readlink(self.python) == real
         code = f"import os; print(os.path.exists({self.home + '/secret'!r}))"
         assert self.py(code).stdout == "True\n"
-        with open(self.config) as f:
-            assert f"[{self.project}]" in f.read()
+        assert f"[{self.project}]" in read(self.config)
 
     def test_no_venv(self):
         os.mkdir(os.path.join(self.tmp, "empty"))
@@ -746,8 +745,7 @@ class TestCompletion:
 
     def test_install(self):
         ret = subprocess.run(
-            [sys.executable, venvcage.__file__]
-            + ["completion", "bash", "--install"],
+            [*VENVCAGE_CMD, "completion", "bash", "--install"],
             env=dict(os.environ, XDG_DATA_HOME=self.tmp),
             capture_output=True,
             text=True,
