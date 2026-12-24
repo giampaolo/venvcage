@@ -18,7 +18,7 @@ _venvcage() {
     local cur=${COMP_WORDS[COMP_CWORD]}
     local words=
     if [ "$COMP_CWORD" -eq 1 ]; then
-        words="install uninstall list show check completion"
+        words="install uninstall sync list show check completion"
     elif [[ "${COMP_WORDS[1]}" = @(install|uninstall|show) ]]; then
         compopt -o dirnames
     elif [ "${COMP_WORDS[1]}" = completion ]; then
@@ -435,8 +435,12 @@ def run(argv):
 def parse_stub(path):
     if os.path.islink(path) or not os.path.isfile(path):
         return None
-    with open(path, errors="replace") as f:
-        lines = f.read().split("\n")
+    try:
+        with open(path, errors="replace") as f:
+            lines = f.read().split("\n")
+    except OSError as err:
+        msg = f"can't read {path}: {err.strerror}"
+        raise ValueError(msg) from None
     if lines[1:2] != [STUB_MARK]:
         return None
 
@@ -465,6 +469,13 @@ def venv_status(project):
     except ValueError:
         return "broken"
     return "caged" if caged else "NOT caged"
+
+
+def read_stub(project):
+    if venv_status(project) != "caged":
+        return None
+    with open(venv_python(project), errors="replace") as f:
+        return f.read()
 
 
 def check_python(python):
@@ -529,10 +540,11 @@ def install(project):
     if not listed:
         add_project(project)
     stub = f'#!/bin/sh\n{STUB_MARK}\nexec {shlex.join(cmd)} "$0" "$@"\n'
-    os.unlink(python)
-    with open(python, "w") as f:
-        f.write(stub)
-    os.chmod(python, 0o755)
+    if read_stub(project) != stub:
+        os.unlink(python)
+        with open(python, "w") as f:
+            f.write(stub)
+        os.chmod(python, 0o755)
     print(f"{color('installed', GREEN, sys.stdout)} in {project}")
 
 
@@ -580,7 +592,7 @@ def show(project):
 
 
 def print_row(key, width, status):
-    code = GREEN if status in {"caged", "ok"} else RED
+    code = GREEN if status in {"caged", "ok", "updated"} else RED
     print(f"{key.ljust(width)}  {color(status, code, sys.stdout)}")
 
 
@@ -589,6 +601,12 @@ def list_projects():
     width = max([len(key) for key in keys], default=0)
     for key in keys:
         print_row(key, width, venv_status(normpath(key)))
+
+
+def last_error(ret):
+    lines = ret.stderr.strip().splitlines()
+    msg = lines[-1] if lines else f"exit status {ret.returncode}"
+    return msg.removeprefix("venvcage: ")
 
 
 def start_error(project):
@@ -621,9 +639,7 @@ def start_error(project):
     if ret.returncode == 0:
         return None
 
-    lines = ret.stderr.strip().splitlines()
-    msg = lines[-1] if lines else f"exit status {ret.returncode}"
-    return msg.removeprefix("venvcage: ")
+    return last_error(ret)
 
 
 def terminal_warning():
@@ -667,6 +683,39 @@ def check():
         sys.exit(1)
 
 
+def sync():
+    # Not needed by --run.
+    import subprocess
+
+    keys = [key for key in load_config() if key != "defaults"]
+    width = max([len(key) for key in keys], default=0)
+    failed = False
+    for key in keys:
+        project = normpath(key)
+        before = read_stub(project)
+        # In a process of its own: a project which can't be caged
+        # must not stop the others.
+        ret = subprocess.run(
+            [sys.executable, os.path.abspath(__file__), "install", project],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if ret.returncode != 0:
+            status = f"failed: {last_error(ret)}"
+            failed = True
+        elif before is None:
+            status = "caged"
+        elif read_stub(project) != before:
+            status = "updated"
+        else:
+            status = "ok"
+        print_row(key, width, status)
+
+    if failed:
+        sys.exit(1)
+
+
 def completion():
     if not INSTALL:
         print(COMPLETION, end="")
@@ -701,6 +750,7 @@ def parse_cli():
         "uninstall", help="put the plain interpreter back in <project>"
     )
     cmd.add_argument("project")
+    sub.add_parser("sync", help="cage every project in the config")
     sub.add_parser("list", help="show the projects in the config")
     cmd = sub.add_parser(
         "show", help="print the settings <project> ends up with"
@@ -733,6 +783,8 @@ def main():
         show(PROJECT)
     elif COMMAND == "check":
         check()
+    elif COMMAND == "sync":
+        sync()
     elif COMMAND == "install":
         install(PROJECT)
     else:

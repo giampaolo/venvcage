@@ -232,6 +232,51 @@ class TestCheck(CagedVenvTestCase):
         )
 
 
+class TestSync(CagedVenvTestCase):
+    def test_sync(self):
+        self.write_config(f"[{self.project}]\n[~/gone]\n")
+        ret = self.cmd("sync")
+        assert ret.returncode == 1
+        gone = f"failed: no .venv in {self.home}/gone"
+        rows = [[self.project, "caged"], ["~/gone", gone]]
+        assert parse_rows(ret.stdout) == rows
+        assert self.py("print('ran')").stdout == "ran\n"
+        assert read(self.python).split("\n")[1] == venvcage.STUB_MARK
+
+        inode = os.stat(self.python).st_ino
+        ret = self.cmd("sync")
+        assert parse_rows(ret.stdout)[0] == [self.project, "ok"]
+        assert os.stat(self.python).st_ino == inode
+
+    def test_unreadable_launcher(self):
+        self.cage()
+        self.write_config(f"[{self.project}]\n[~/gone]\n")
+        os.chmod(self.python, 0)
+        ret = self.cmd("sync")
+        assert ret.returncode == 1
+        rows = parse_rows(ret.stdout)
+        assert rows[0][1].startswith(f"failed: can't read {self.python}")
+        assert rows[1][0] == "~/gone"
+        assert "Traceback" not in ret.stderr
+
+    def test_uninstalled_stays_out(self):
+        self.cage()
+        assert self.cmd("uninstall", self.project).returncode == 0
+        ret = self.cmd("sync")
+        assert ret.stdout == ""
+        assert os.path.islink(self.python)
+
+    def test_stale_launcher(self):
+        self.cage()
+        stub = read(self.python)
+        launcher = os.path.realpath(sys.executable)
+        write(self.python, stub.replace(f"exec {launcher} ", "exec /gone/py "))
+        ret = self.cmd("sync")
+        assert ret.returncode == 0
+        assert parse_rows(ret.stdout) == [[self.project, "updated"]]
+        assert read(self.python) == stub
+
+
 class TestCompletion(VenvcageTestCase):
     def complete(self, script, *words):
         code = (
@@ -256,6 +301,7 @@ class TestCompletion(VenvcageTestCase):
         assert self.complete(script, "venvcage", "''") == [
             "install",
             "uninstall",
+            "sync",
             "list",
             "show",
             "check",

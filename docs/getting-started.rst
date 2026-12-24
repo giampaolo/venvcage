@@ -94,7 +94,8 @@ When the venv is recreated
     $ venvcage list
     ~/src/myproject  NOT caged
 
-Run ``venvcage install .`` again.
+Run ``venvcage install .`` again, or ``venvcage sync`` to do it for every
+project in the config.
 
 Remove the cage
 ---------------

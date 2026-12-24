@@ -37,6 +37,26 @@ Puts the plain interpreter back, and removes the project's section from the
 config file. If the section had settings, they are printed, so they can be
 pasted back later.
 
+``sync``
+-----------------
+
+Cages every project listed in the config file. It installs the launcher where
+it's missing (a new machine, a venv which was recreated) and writes it again
+where it's stale:
+
+.. code-block:: console
+
+    $ venvcage sync
+    ~/src/myproject     ok
+    ~/src/otherproject  caged
+    ~/src/monitor       updated
+    ~/src/oldproject    failed: no .venv in /home/me/src/oldproject
+
+``ok`` means there was nothing to do. It doesn't start the venvs:
+``venvcage check`` does that. The exit status is 1 if a project couldn't be
+caged. To stop caging one, use ``venvcage uninstall``, which also takes it out
+of the config.
+
 ``list``
 -----------------
 
