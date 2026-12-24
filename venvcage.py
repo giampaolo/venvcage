@@ -472,14 +472,21 @@ def venv_status(project):
 
 
 def write_stub(python, stub):
+    # Not needed by --run.
+    import tempfile
+
     # Through a temp file: the venv always has a working python.
-    tmp = os.path.join(os.path.dirname(python), ".python.venvcage")
-    if os.path.lexists(tmp):
+    fd, tmp = tempfile.mkstemp(
+        prefix=".python.venvcage-", dir=os.path.dirname(python)
+    )
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(stub)
+            os.fchmod(fd, 0o755)
+        os.replace(tmp, python)
+    except BaseException:
         os.unlink(tmp)
-    with open(tmp, "x") as f:
-        f.write(stub)
-    os.chmod(tmp, 0o755)
-    os.replace(tmp, python)
+        raise
 
 
 def stub_is(python, stub):

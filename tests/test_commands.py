@@ -11,6 +11,7 @@ import pytest
 
 import venvcage
 
+from . import VENVCAGE_CMD
 from . import CagedVenvTestCase
 from . import VenvcageTestCase
 from . import parse_rows
@@ -67,14 +68,20 @@ class TestInstall(CagedVenvTestCase):
         assert read(self.config) == "[~/my proj]\n"
 
     def test_temp_file(self):
-        # The launcher is written to a temp file first. A symlink
-        # left at that path must not be followed.
-        secret = os.path.join(self.home, "secret")
-        bin = os.path.dirname(self.python)
-        os.symlink(secret, os.path.join(bin, ".python.venvcage"))
         self.cage()
-        assert read(secret) == "x"
-        assert ".python.venvcage" not in os.listdir(bin)
+        bin = os.path.dirname(self.python)
+        assert not [x for x in os.listdir(bin) if x.startswith(".python")]
+
+    def test_concurrent(self):
+        self.write_config(f"[{self.project}]\n")
+        cmd = [*VENVCAGE_CMD, "install", self.project]
+        procs = [
+            subprocess.Popen(cmd, env=self.env, stderr=subprocess.PIPE)
+            for _ in range(40)
+        ]
+        errors = [proc.communicate()[1] for proc in procs]
+        assert errors == [b""] * 40
+        assert self.py("print('ran')").stdout == "ran\n"
 
     def test_install_again(self):
         self.cage()
