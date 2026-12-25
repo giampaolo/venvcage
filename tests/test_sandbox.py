@@ -448,3 +448,35 @@ class TestSandbox(CagedVenvTestCase):
         )
         assert ret.returncode == 0
         assert os.path.exists(outside)
+
+    def test_uv_run_namespaces(self):
+        self.cage()
+        self.env["UV_CACHE_DIR"] = self.home + "/.cache/uv"
+        host_ns = os.readlink("/proc/self/ns/mnt")
+        code = (
+            "import os, sys; "
+            "print(sys.prefix); "
+            "print(os.readlink('/proc/self/ns/mnt'))"
+        )
+
+        def run(*args):
+            ret = subprocess.run(
+                ["uv", "run", "--offline", *args, "python", "-c", code],
+                env=self.env,
+                cwd=self.project,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert ret.returncode == 0, ret.stderr
+            return ret.stdout.splitlines()
+
+        # Plain uv run reuses the caged venv.
+        prefix, ns = run()
+        assert prefix == self.venv
+        assert ns != host_ns
+
+        # An isolated environment does not use the project launcher.
+        prefix, ns = run("--isolated")
+        assert prefix != self.venv
+        assert ns == host_ns
