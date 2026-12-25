@@ -1,8 +1,12 @@
 """Tests for the sandbox and the launcher."""
 
+import base64
 import glob
+import hashlib
 import os
+import subprocess
 import tempfile
+import zipfile
 from unittest import mock
 
 import pytest
@@ -15,6 +19,28 @@ from . import CagedVenvTestCase
 from . import VenvcageTestCase
 from . import read
 from . import write
+
+
+def make_wheel(path):
+    # A minimal but valid wheel, so `uv run --with` has a package to
+    # install offline.
+    name = "cagetest"
+    dist = f"{name}-1.0.dist-info/"
+    metadata = f"Metadata-Version: 2.1\nName: {name}\nVersion: 1.0\n"
+    wheel = "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n"
+    files = {dist + "METADATA": metadata, dist + "WHEEL": wheel}
+
+    rows = []
+    for fname, text in files.items():
+        data = text.encode()
+        h = base64.urlsafe_b64encode(hashlib.sha256(data).digest())
+        rows.append(f"{fname},sha256={h.rstrip(b'=').decode()},{len(data)}")
+    rows.append(dist + "RECORD,,")
+    files[dist + "RECORD"] = "\n".join(rows) + "\n"
+
+    with zipfile.ZipFile(path, "w") as zf:
+        for fname, text in files.items():
+            zf.writestr(fname, text)
 
 
 class TestAppArmor(VenvcageTestCase):
@@ -375,3 +401,50 @@ class TestSandbox(CagedVenvTestCase):
         os.symlink(".venv.real", self.venv)
         ret = self.py("print('ran')")
         self.assert_refused(ret, "symlink")
+
+    def test_uv_run_with_runs_pth_outside(self):
+        # uv run --with builds a throwaway environment on the plain
+        # interpreter, outside the sandbox, with the project's
+        # site-packages on its path. A .pth file there runs at every
+        # interpreter start, so a dependency's startup code runs
+        # outside the cage, with the real home writable. Plain python
+        # stays caged.
+        self.cage()
+        site = glob.glob(self.venv + "/lib/*/site-packages")[0]
+        write(
+            os.path.join(site, "startup.pth"),
+            "import os; open(os.path.expanduser('~/pth-ran'), 'w').close()\n",
+        )
+        caged = self.venv + "/home/pth-ran"
+        outside = self.home + "/pth-ran"
+
+        # Through the launcher the .pth lands in the sandbox home.
+        assert self.py("pass").returncode == 0
+        assert os.path.exists(caged)
+        assert not os.path.exists(outside)
+        os.remove(caged)
+
+        # uv run --with runs outside the sandbox: the .pth lands
+        # in the real home.
+        wheel = os.path.join(self.tmp, "cagetest-1.0-py3-none-any.whl")
+        make_wheel(wheel)
+        self.env["UV_CACHE_DIR"] = self.home + "/.cache/uv"
+        ret = subprocess.run(
+            [
+                "uv",
+                "run",
+                "--offline",
+                "--with",
+                wheel,
+                "python",
+                "-c",
+                "pass",
+            ],
+            env=self.env,
+            cwd=self.project,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert ret.returncode == 0
+        assert os.path.exists(outside)
