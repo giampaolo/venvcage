@@ -1,6 +1,7 @@
 """Tests for the commands."""
 
 import contextlib
+import glob
 import io
 import os
 import shutil
@@ -222,6 +223,7 @@ class TestUninstall(CagedVenvTestCase):
         ret = self.cmd("uninstall", self.project)
         assert ret.stdout == f"uninstalled from {self.project}\n"
         assert os.readlink(self.python) == real
+        assert not os.path.exists(self.venv + "/base")
         code = f"import os; print(os.path.exists({self.home + '/secret'!r}))"
         assert self.py(code).stdout == "True\n"
         assert self.project not in read(self.config)
@@ -444,6 +446,30 @@ class TestSync(CagedVenvTestCase):
         assert ret.returncode == 0
         assert parse_rows(ret.stdout) == [[self.project, "updated"]]
         assert read(self.python) == stub
+
+    def test_no_base(self):
+        # A cage made before .venv/base existed.
+        self.cage()
+        shutil.rmtree(self.venv + "/base")
+        ret = self.py("pass")
+        self.assert_refused(ret, "is missing, run venvcage sync")
+
+        ret = self.cmd("sync")
+        assert parse_rows(ret.stdout) == [[self.project, "updated"]]
+        assert self.py("print('ran')").stdout == "ran\n"
+
+    def test_no_stdlib_zip(self):
+        # A cage made before .venv/base had it.
+        self.cage()
+        zips = glob.glob(self.venv + "/base/lib*/python*.zip")
+        assert zips
+        os.remove(zips[0])
+        ret = self.cmd("list")
+        assert parse_rows(ret.stdout) == [[self.project, "stale"]]
+
+        ret = self.cmd("sync")
+        assert parse_rows(ret.stdout) == [[self.project, "updated"]]
+        assert os.path.isfile(zips[0])
 
     def test_other_format_launcher(self):
         # As written by another version of venvcage.

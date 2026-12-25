@@ -85,16 +85,18 @@ class CagedVenvTestCase(VenvcageTestCase):
             os.path.join(self.venv, "bin"), self.stdlib_layout, symlinks=True
         )
         # Same layout as a venv made by uv.
-        real = os.path.realpath(self.python)
+        self.real = os.path.realpath(self.python)
         for name in os.listdir(os.path.join(self.venv, "bin")):
             if "thon" in name:
                 os.unlink(os.path.join(self.venv, "bin", name))
-        os.symlink(real, self.python)
+        os.symlink(self.real, self.python)
         os.symlink("python", self.python + "3")
         self.config = os.path.join(self.home, ".config", "venvcage.conf")
         self.env["HOME"] = self.home
         self.env.pop("XDG_CONFIG_HOME", None)
         self.env.pop("PYTHONPYCACHEPREFIX", None)
+        # With a venv activated, uv run would use that one.
+        self.env.pop("VIRTUAL_ENV", None)
 
     def write_config(self, text):
         # The interpreter running the tests may live outside /usr.

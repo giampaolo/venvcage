@@ -29,6 +29,9 @@ project to ``~/.config/venvcage.conf``. The file is created if it's missing:
 
     [~/src/myproject]
 
+A second launcher is written in ``.venv/base``: the environments uv builds on
+the venv (``uv run --with``) start through it.
+
 It can be run again on a project which is caged already, in which case it
 writes the launcher again.
 
@@ -70,8 +73,9 @@ of a checkout), or after the Python it runs on changed. The launchers hold the
 full path of venvcage's files, and nothing updates them at install time.
 Upgrading venvcage in place normally needs nothing, unless the new version
 writes a different launcher: ``venvcage list`` shows those as ``stale``. A
-stale launcher keeps working the way the older version did, so it's worth
-running ``venvcage sync`` after every upgrade.
+stale launcher keeps working the way the older version did, or refuses to start
+and tells you to sync, so it's worth running ``venvcage sync`` after every
+upgrade.
 
 ``ok`` means there was nothing to do. It doesn't start the venvs:
 ``venvcage check`` does that. The exit status is 1 if a project couldn't be

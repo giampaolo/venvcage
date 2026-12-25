@@ -187,7 +187,11 @@ def install(project):
     check_visible(real, conf)
 
     text = stub.make(real)
-    stale = os.path.islink(python) or not stub.matches(python, text)
+    stale = (
+        os.path.islink(python)
+        or not stub.matches(python, text)
+        or not stub.base_matches(project, real)
+    )
     if DRY_RUN:
         todo = stale or not listed
         print(f"{'would install' if todo else 'up to date'} in {project}")
@@ -196,7 +200,9 @@ def install(project):
     if not listed:
         add_project(project)
     if stale:
-        stub.write(python, text)
+        with stub.locked(project):
+            stub.write_base(project, real)
+            stub.write(python, text)
     print(f"{color('installed', GREEN, sys.stdout)} in {project}")
 
 
@@ -214,6 +220,7 @@ def uninstall(project):
     if real is not None:
         os.unlink(python)
         os.symlink(real, python)
+        stub.remove_base(project, real)
     print(f"{color('uninstalled', GREEN, sys.stdout)} from {project}")
     # Or venvcage sync would cage it again.
     section = remove_project(project) if listed else None

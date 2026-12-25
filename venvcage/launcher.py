@@ -36,6 +36,7 @@ CYAN = "36"
 BWRAP = ("/usr/bin/bwrap", "/bin/bwrap")
 
 CONFIG_FILE = None
+PROJECT = None
 
 
 # =====================================================================
@@ -200,6 +201,25 @@ def apparmor_profiles():
         return []
 
 
+def base_python(project, real):
+    name = os.path.basename(real)
+    return os.path.join(project, ".venv", "base", "bin", name)
+
+
+def stdlib_zips(project, real):
+    # Python looks for its stdlib as a zip first, from .venv/base up
+    # to /. An empty one there stops it before the project, where
+    # sandboxed code could leave its own.
+    name = os.path.basename(real)
+    base = os.path.join(project, ".venv", "base")
+    fname = name.replace(".", "", 1) + ".zip"
+    return [
+        os.path.join(base, x, fname)
+        for x in ("lib", "lib64")
+        if os.path.isdir(os.path.join(base, x, name))
+    ]
+
+
 def venv_bin_args(bin, real):
     # Rebuild bin as it was before install: python is a symlink to the
     # real interpreter again. Some Pythons can't find their stdlib when
@@ -285,7 +305,17 @@ def bwrap_args(project, real, conf, home, cwd, pycache):
     # can't change the launcher or the installed packages.
     args += ["--bind", project, project]
     args += ["--ro-bind", venv, venv]
-    args += venv_bin_args(os.path.join(venv, "bin"), real)
+
+    # When caged, show the real interpreter at a path of the venv
+    # and point bin/python there: Python names it as its base
+    # interpreter. Outside, that path is a stub of ours, so an
+    # environment built on it (uv run --with) starts in the sandbox.
+    python = real
+    base = base_python(project, real)
+    if os.path.isfile(base):
+        args += ["--ro-bind", real, base]
+        python = base
+    args += venv_bin_args(os.path.join(venv, "bin"), python)
     binds = [("--ro-bind", "/usr"), ("--bind", project)]
 
     paths = [(path, "--bind") for path in conf["rw"]]
@@ -341,7 +371,7 @@ def check_venv(project):
 
     # A symlink sits in the writable project: sandboxed code could
     # point it somewhere else.
-    for path in (".venv", ".venv/bin", ".venv/home"):
+    for path in (".venv", ".venv/bin", ".venv/home", ".venv/base"):
         path = os.path.join(project, path)
         if os.path.islink(path):
             die(f"{path} is a symlink, not supported")
@@ -385,6 +415,15 @@ def sandbox_conf(project):
     return conf
 
 
+def check_stdlib_zips(project, real):
+    zips = stdlib_zips(project, real)
+    if not zips:
+        die(f"can't find the standard library of {real}")
+    for path in zips:
+        if not os.path.isfile(path):
+            die(f"{path} is missing, run venvcage sync")
+
+
 def confined(conf):
     # bwrap can't start under these profiles.
     confined_by = conf["confined_by"]
@@ -413,21 +452,39 @@ def exec_bwrap(project, real, conf, env, cmd):
 def run(argv):
     real, argv0, *rest = argv
     argv0 = os.path.abspath(argv0)
-    project = os.path.dirname(os.path.dirname(os.path.dirname(argv0)))
+    project = PROJECT
+    if project is None:
+        project = os.path.dirname(os.path.dirname(os.path.dirname(argv0)))
     conf = sandbox_conf(project)
+    base = base_python(project, real)
+    if not os.path.isfile(base):
+        die(f"{base} is missing, run venvcage sync")
 
     env = filter_env(os.environ, conf["drop_env"], conf["keep_env"])
-    if confined(conf):
+    # uv builds a package in an environment made on .venv/base. The
+    # build has to write in uv's cache, so it runs outside, as it
+    # would without venvcage.
+    build = PROJECT is not None and "UV_INTERNAL__BUILD_DIR" in os.environ
+    if build:
+        env = os.environ
+    if build or confined(conf):
+        # Outside, what is made on .venv/base needs our zip there.
+        if PROJECT is not None:
+            check_stdlib_zips(project, real)
         os.execve(real, [argv0, *rest], env)
     exec_bwrap(project, real, conf, env, [argv0, *rest])
 
 
 def main():
-    global CONFIG_FILE
+    global CONFIG_FILE, PROJECT
 
     argv = sys.argv[1:]
     if argv[:1] == ["--config"]:
         CONFIG_FILE = argv[1]
+        argv = argv[2:]
+    # From the stub in .venv/base, which other environments start.
+    if argv[:1] == ["--project"]:
+        PROJECT = argv[1]
         argv = argv[2:]
     if argv[:1] != ["--run"]:
         die("this is the launcher, use the venvcage command")

@@ -87,7 +87,8 @@ When the venv is recreated
     ``uv sync``) puts the plain interpreter back, and nothing warns you about
     it: Python runs again outside the sandbox. ``uv sync`` and ``uv run`` also
     recreate the venv on their own, when its Python no longer matches what the
-    project asks for.
+    project asks for, or when you give them a Python by its path
+    (``-p /usr/bin/python3.14``). Give the version instead (``-p 3.14``).
 
 ``venvcage list`` shows it:
 

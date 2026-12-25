@@ -4,7 +4,7 @@ Install
 Requirements
 ------------
 
-Linux, Python 3.11+, `uv`_, `bubblewrap`_ and Git. On Debian / Ubuntu:
+Linux, Python 3.11+, `uv`_ 0.11.22+, `bubblewrap`_ and Git. On Debian / Ubuntu:
 
 .. code-block:: bash
 

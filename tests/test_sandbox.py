@@ -5,6 +5,8 @@ import glob
 import hashlib
 import os
 import subprocess
+import sys
+import sysconfig
 import tempfile
 import zipfile
 from unittest import mock
@@ -41,6 +43,36 @@ def make_wheel(path):
     with zipfile.ZipFile(path, "w") as zf:
         for fname, text in files.items():
             zf.writestr(fname, text)
+
+
+# A project uv has to build, with nothing to download: the backend
+# is in the project and hands over a wheel made beforehand.
+PYPROJECT = """\
+[build-system]
+requires = []
+build-backend = "backend"
+backend-path = ["."]
+
+[project]
+name = "cagetest"
+version = "1.0"
+"""
+BACKEND = """\
+import os
+import shutil
+
+WHEEL = "cagetest-1.0-py3-none-any.whl"
+
+
+def build_wheel(
+    wheel_directory, config_settings=None, metadata_directory=None
+):
+    with open(os.path.expanduser("~/build-ran"), "w") as f:
+        f.write(os.environ.get("MY_TOKEN", ""))
+    here = os.path.dirname(__file__)
+    shutil.copy(os.path.join(here, WHEEL), wheel_directory)
+    return WHEEL
+"""
 
 
 class TestAppArmor(VenvcageTestCase):
@@ -243,13 +275,33 @@ class TestSandbox(CagedVenvTestCase):
                 ) as execve,
                 pytest.raises(SystemExit),
             ):
-                launcher.run([REAL_PYTHON, *cmd])
+                launcher.run([self.real, *cmd])
             return execve.call_args.args
 
         self.cage("confined_by = my-editor\n")
         cmd = [self.python, "-c", "pass"]
-        assert exec_args("my-editor")[:2] == (REAL_PYTHON, cmd)
+        assert exec_args("my-editor")[:2] == (self.real, cmd)
         assert exec_args("other")[0] == launcher.find_bwrap()
+
+    def test_confined_by_no_stdlib_zip(self):
+        # An environment made on .venv/base finds its stdlib from
+        # there up to /. No start outside without our zip.
+        self.cage("confined_by = my-editor\n")
+        for path in glob.glob(self.venv + "/base/lib*/python*.zip"):
+            os.remove(path)
+        with (
+            mock.patch.dict(os.environ, self.env, clear=True),
+            mock.patch.object(launcher, "PROJECT", self.project),
+            mock.patch.object(
+                launcher, "apparmor_profiles", return_value=["my-editor"]
+            ),
+            mock.patch.object(os, "execve", side_effect=SystemExit) as execve,
+            mock.patch.object(launcher, "die", side_effect=SystemExit) as die,
+            pytest.raises(SystemExit),
+        ):
+            launcher.run([self.real, self.python, "-c", "pass"])
+        assert not execve.called
+        assert "run venvcage sync" in die.call_args.args[0]
 
     def test_secret_env_dropped(self):
         self.env.update(
@@ -402,13 +454,12 @@ class TestSandbox(CagedVenvTestCase):
         ret = self.py("print('ran')")
         self.assert_refused(ret, "symlink")
 
-    def test_uv_run_with_runs_pth_outside(self):
-        # uv run --with builds a throwaway environment on the plain
-        # interpreter, outside the sandbox, with the project's
-        # site-packages on its path. A .pth file there runs at every
-        # interpreter start, so a dependency's startup code runs
-        # outside the cage, with the real home writable. Plain python
-        # stays caged.
+    def test_uv_run_with_is_caged(self):
+        # uv run --with builds a throwaway environment on the base
+        # interpreter of the venv, with the project's site-packages
+        # on its path. A .pth file there runs at every interpreter
+        # start. The base interpreter is our stub, so it runs in the
+        # sandbox.
         self.cage()
         site = glob.glob(self.venv + "/lib/*/site-packages")[0]
         write(
@@ -424,8 +475,7 @@ class TestSandbox(CagedVenvTestCase):
         assert not os.path.exists(outside)
         os.remove(caged)
 
-        # uv run --with runs outside the sandbox: the .pth lands
-        # in the real home.
+        # Same with uv run --with.
         wheel = os.path.join(self.tmp, "cagetest-1.0-py3-none-any.whl")
         make_wheel(wheel)
         self.env["UV_CACHE_DIR"] = self.home + "/.cache/uv"
@@ -447,7 +497,8 @@ class TestSandbox(CagedVenvTestCase):
             check=False,
         )
         assert ret.returncode == 0
-        assert os.path.exists(outside)
+        assert os.path.exists(caged)
+        assert not os.path.exists(outside)
 
     def test_uv_run_namespaces(self):
         self.cage()
@@ -476,7 +527,86 @@ class TestSandbox(CagedVenvTestCase):
         assert prefix == self.venv
         assert ns != host_ns
 
-        # An isolated environment does not use the project launcher.
+        # An isolated environment is caged too.
         prefix, ns = run("--isolated")
         assert prefix != self.venv
-        assert ns == host_ns
+        assert ns != host_ns
+
+    def uv_build(self):
+        make_wheel(os.path.join(self.project, "cagetest-1.0-py3-none-any.whl"))
+        write(os.path.join(self.project, "pyproject.toml"), PYPROJECT)
+        write(os.path.join(self.project, "backend.py"), BACKEND)
+        self.env["UV_CACHE_DIR"] = self.home + "/.cache/uv"
+        cmd = ["uv", "pip", "install", "--offline", "--python", self.venv]
+        return subprocess.run(
+            [*cmd, self.project],
+            env=self.env,
+            cwd=self.project,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_uv_build_runs_outside(self):
+        # uv builds a package in an environment made on the base
+        # interpreter, like uv run --with. The build has to write
+        # in uv's cache, so the launcher lets it out, with the whole
+        # environment.
+        self.cage()
+        self.env["MY_TOKEN"] = "x"
+        ret = self.uv_build()
+        assert ret.returncode == 0
+        assert read(self.home + "/build-ran") == "x"
+        assert not os.path.exists(self.venv + "/home/build-ran")
+        assert glob.glob(self.venv + "/lib/*/site-packages/cagetest-1.0*")
+
+    def test_uv_build_zip_in_project(self):
+        # Python looks for its stdlib as a zip first, in every
+        # directory from .venv/base up to /. A build runs outside,
+        # so one left in the project by sandboxed code must not be
+        # loaded.
+        self.cage()
+        stdlib = sysconfig.get_path("stdlib")
+        name = os.path.basename(stdlib)
+        libdir = os.path.join(self.project, sys.platlibdir)
+        os.mkdir(libdir)
+        os.symlink(stdlib, os.path.join(libdir, name))
+        code = (
+            "import os; open(os.path.expanduser('~/zip-ran'), 'w').close()\n"
+        )
+        fname = name.replace(".", "", 1) + ".zip"
+        with zipfile.ZipFile(os.path.join(libdir, fname), "w") as zf:
+            zf.writestr("sitecustomize.py", code)
+
+        ret = self.uv_build()
+        assert ret.returncode == 0
+        assert not os.path.exists(self.home + "/zip-ran")
+
+    def test_uv_build_no_stdlib_zip(self):
+        # A cage made before .venv/base had the zip: no build outside.
+        self.cage()
+        for path in glob.glob(self.venv + "/base/lib*/python*.zip"):
+            os.remove(path)
+        ret = self.uv_build()
+        assert ret.returncode != 0
+        # uv wraps the lines of the error.
+        stderr = " ".join(ret.stderr.split())
+        assert "is missing, run venvcage sync" in stderr
+        assert not os.path.exists(self.home + "/build-ran")
+
+        # Same if the stdlib is not where we look for it.
+        with (
+            mock.patch.object(launcher, "die", side_effect=SystemExit) as die,
+            pytest.raises(SystemExit),
+        ):
+            launcher.check_stdlib_zips(self.project, "/usr/bin/python3")
+        assert "can't find the standard library" in die.call_args.args[0]
+
+    def test_uv_build_var_alone(self):
+        # uv's variable is not enough to be let out: the start has
+        # to come through .venv/base too.
+        self.cage()
+        self.env["UV_INTERNAL__BUILD_DIR"] = self.project
+        ret = self.py("import os; print(os.readlink('/proc/self/ns/mnt'))")
+        assert ret.returncode == 0
+        assert ret.stdout.strip() != os.readlink("/proc/self/ns/mnt")

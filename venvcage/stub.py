@@ -1,7 +1,10 @@
 """The file venvcage writes in place of .venv/bin/python: the stub."""
 
+import contextlib
+import fcntl
 import os
 import shlex
+import shutil
 import sys
 import tempfile
 
@@ -19,8 +22,11 @@ if [ ! -x {python} ] || [ ! -e {script} ]; then
     echo "venvcage: venvcage is not where it was, run venvcage sync" >&2
     exit 1
 fi
-exec {python} -I -S {script} --config {config} --run {real} "$0" "$@"
+exec {python} -I -S {script} {options} --run {real} "$0" "$@"
 """
+
+
+EMPTY_ZIP = b"PK\x05\x06" + bytes(18)
 
 
 class UnknownStub(ValueError):
@@ -68,7 +74,9 @@ def venv_status(project):
     if stub is None:
         return "NOT caged"
     # Written by a venvcage which is somewhere else, or an older one.
-    return "caged" if matches(python, make(stub["real"])) else "stale"
+    real = stub["real"]
+    ok = matches(python, make(real)) and base_matches(project, real)
+    return "caged" if ok else "stale"
 
 
 def write(python, stub):
@@ -94,17 +102,106 @@ def matches(python, stub):
         return False
 
 
-def make(real):
+def make(real, project=None):
     python = os.path.realpath(sys.executable)
     script = os.path.abspath(launcher.__file__)
+    options = ["--config", os.path.abspath(config_path())]
+    # The stub in .venv/base can't tell the project from its path.
+    if project is not None:
+        options += ["--project", project]
     return STUB.format(
         mark=STUB_MARK,
         python=shlex.quote(python),
         script=shlex.quote(script),
-        config=shlex.quote(os.path.abspath(config_path())),
+        options=shlex.join(options),
         home=shlex.quote(os.path.abspath(normpath("~"))),
         real=shlex.quote(real),
     )
+
+
+def base_dir(project, real):
+    path = launcher.base_python(project, real)
+    return os.path.dirname(os.path.dirname(path))
+
+
+def base_links(project, real):
+    # What the interpreter looks for next to itself: stdlib, headers,
+    # libraries. /usr holds the whole system, so there only the
+    # directories named after the interpreter. lib is never a link
+    # itself: the stdlib zip goes in it.
+    base = base_dir(project, real)
+    prefix = os.path.dirname(os.path.dirname(real))
+    names = ["lib", "lib64", "include", "share"]
+    if prefix == "/usr":
+        names = [os.path.join(x, os.path.basename(real)) for x in names]
+    else:
+        names = ["include", "share"]
+        for x in ("lib", "lib64"):
+            path = os.path.join(prefix, x)
+            if os.path.isdir(path):
+                names += [os.path.join(x, y) for y in os.listdir(path)]
+    return {
+        os.path.join(base, x): os.path.join(prefix, x)
+        for x in names
+        if os.path.exists(os.path.join(prefix, x))
+    }
+
+
+def links_match(links):
+    return all(
+        os.path.islink(link) and os.readlink(link) == target
+        for link, target in links.items()
+    )
+
+
+def zips_match(project, real):
+    zips = launcher.stdlib_zips(project, real)
+    return all(os.path.isfile(x) for x in zips)
+
+
+def base_matches(project, real):
+    path = launcher.base_python(project, real)
+    links = base_links(project, real)
+    return (
+        links_match(links)
+        and zips_match(project, real)
+        and matches(path, make(real, project))
+    )
+
+
+@contextlib.contextmanager
+def locked(project):
+    # One install at a time: .venv/base is more than one file.
+    fd = os.open(os.path.join(project, ".venv"), os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def write_base(project, real):
+    path = launcher.base_python(project, real)
+    links = base_links(project, real)
+    if not links_match(links) or not zips_match(project, real):
+        # The first time, or the interpreter changed: start over.
+        remove_base(project, real)
+        for link, target in links.items():
+            os.makedirs(os.path.dirname(link), exist_ok=True)
+            os.symlink(target, link)
+        for zip in launcher.stdlib_zips(project, real):
+            # The interpreter may come with a real one.
+            if not os.path.lexists(zip):
+                with open(zip, "wb") as f:
+                    f.write(EMPTY_ZIP)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    write(path, make(real, project))
+
+
+def remove_base(project, real):
+    base = base_dir(project, real)
+    if os.path.lexists(base):
+        shutil.rmtree(base)
 
 
 def inode(project):
