@@ -43,6 +43,7 @@ class TestConfig(VenvcageTestCase):
             "keep_env": [],
             "host_pids": True,
             "persistent_home": True,
+            "network": True,
         }
         assert launcher.project_conf(config, "/p/other") == {
             "ro": [*uv, "/p/other/.git", "/opt/tools"],
@@ -52,6 +53,7 @@ class TestConfig(VenvcageTestCase):
             "keep_env": [],
             "host_pids": False,
             "persistent_home": True,
+            "network": True,
         }
         assert launcher.project_conf(config, "/p/nope") is None
 

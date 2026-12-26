@@ -129,6 +129,12 @@ class TestBwrapArgs(VenvcageTestCase):
         conf["host_pids"] = True
         assert "--unshare-pid" not in self.bwrap_args(conf, self.tmp)
 
+    def test_network(self):
+        conf = {"ro": [], "rw": [], **launcher.CONFIG_BOOLS}
+        assert "--unshare-net" not in self.bwrap_args(conf, self.tmp)
+        conf["network"] = False
+        assert "--unshare-net" in self.bwrap_args(conf, self.tmp)
+
     def test_binds(self):
         p = self.project
         pycache = os.path.join(self.tmp, "pyc")
@@ -204,6 +210,11 @@ class TestSandbox(CagedVenvTestCase):
             "mem refused",
             "cwd refused",
         ]
+
+    def test_no_network(self):
+        self.cage("network = false\n")
+        code = "import socket; print(socket.if_nameindex())"
+        assert self.py(code).stdout == "[(1, 'lo')]\n"
 
     def test_launcher_is_protected(self):
         self.cage()

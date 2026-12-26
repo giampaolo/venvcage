@@ -49,7 +49,8 @@ What it doesn't protect from
 - **The network is open.** Code in the sandbox can't read your keys, but it can
   send out what it does see: the project's source, its ``.env``, a secret in an
   environment variable with a plain name. It also reaches what listens on
-  ``127.0.0.1``: a database, a dev server.
+  ``127.0.0.1``: a database, a dev server. ``network = false`` turns it off for
+  a project.
 - **Project files that run later, outside.** A dependency can still edit the
   ``Makefile`` or ``setup.py``, and those run unsandboxed the next time you use
   them. ``.git`` is read-only by default, which covers the git hooks. See
@@ -81,7 +82,8 @@ What it doesn't protect from
   ``dev.tty.legacy_tiocsti`` sysctl set to 1, a program can type into the
   terminal it was started from, and so run commands in your shell.
 - **Abstract sockets.** They belong to the network namespace, which is shared,
-  so the X server (Xwayland included) stays reachable.
+  so the X server (Xwayland included) stays reachable, unless ``network`` is
+  off.
 
 Limitations
 -----------

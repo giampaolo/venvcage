@@ -15,7 +15,7 @@ import sys
 
 CONFIG_LISTS = ("ro", "rw", "confined_by", "drop_env", "keep_env")
 # With the value they have when the config doesn't set them.
-CONFIG_BOOLS = {"host_pids": False, "persistent_home": True}
+CONFIG_BOOLS = {"host_pids": False, "persistent_home": True, "network": True}
 # Applied to every project, before what the config says. The paths
 # are fixed: the environment can be set from files in the project.
 DEFAULT_RO = ("~/.cache/uv", "~/.local/share/uv/python", ".git")
@@ -282,6 +282,12 @@ def bwrap_args(project, real, conf, home, cwd, pycache):
     # New IPC namespace. System V shared memory, semaphores and
     # message queues of the host are out of reach.
     args.append("--unshare-ipc")
+
+    if not conf["network"]:
+        # New network namespace, with the loopback interface only.
+        # Nothing outside can be reached: the internet, what listens
+        # on 127.0.0.1 on the host, abstract sockets (the X server).
+        args.append("--unshare-net")
 
     # Mount a new /proc. It lists the processes of the PID
     # namespace we are in.

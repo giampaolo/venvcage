@@ -291,7 +291,11 @@ class TestShow(CagedVenvTestCase):
         assert "     /sys" in lines
         assert "rw =" in lines
         assert "drop_env = *TOKEN*" in lines
-        assert lines[-2:] == ["host_pids = true", "persistent_home = true"]
+        assert lines[-3:] == [
+            "host_pids = true",
+            "persistent_home = true",
+            "network = true",
+        ]
 
     def test_show_warnings(self):
         self.write_config(

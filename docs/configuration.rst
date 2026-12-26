@@ -77,8 +77,8 @@ section is enough: the project gets the sandbox described in the
 
 ``[defaults]`` applies to every project. What a project lists in ``ro``,
 ``rw``, ``drop_env``, ``keep_env`` and ``confined_by`` is added to what
-``[defaults]`` lists, it doesn't replace it. ``host_pids`` and
-``persistent_home`` work the other way: the project's value wins, so one can be
+``[defaults]`` lists, it doesn't replace it. ``host_pids``, ``persistent_home``
+and ``network`` work the other way: the project's value wins, so one can be
 turned on in ``[defaults]`` and off for a single project.
 
 A caged venv whose project is not in the file doesn't start. The same goes for
@@ -153,6 +153,23 @@ get an empty home at every start instead, kept in memory:
 
 Python then can't save the ``.pyc`` files of the installed packages and
 compiles them at every start, unless ``PYTHONPYCACHEPREFIX`` is set.
+
+``network``
+-----------
+
+The sandbox uses your network as it is. A project which doesn't need it can
+have it turned off:
+
+.. code-block:: ini
+
+    [~/src/myproject]
+    network = false
+
+The code is then left with a loopback interface of its own: a test which starts
+a server on ``127.0.0.1`` and connects to it still works, but nothing outside
+is reachable, including what listens on ``127.0.0.1`` on your machine and the X
+server. ``uv sync`` and ``uv run --with`` still download, since uv itself runs
+outside.
 
 ``drop_env`` and ``keep_env``
 -----------------------------
