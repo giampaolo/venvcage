@@ -19,6 +19,9 @@ CONFIG_BOOLS = {"host_pids": False, "persistent_home": True}
 # Applied to every project, before what the config says. The paths
 # are fixed: the environment can be set from files in the project.
 DEFAULT_RO = ("~/.cache/uv", "~/.local/share/uv/python", ".git")
+# Where the base stubs are, in a directory named after the project.
+# Not in .venv: uv lets a wheel write any file there.
+BASE_ROOT = "~/.local/share/venvcage"
 DEFAULT_DROP_ENV = (
     "*TOKEN*",
     "*SECRET*",
@@ -201,17 +204,19 @@ def apparmor_profiles():
         return []
 
 
+def base_dir(project):
+    return normpath(BASE_ROOT) + project + "/base"
+
+
 def base_python(project, real):
-    name = os.path.basename(real)
-    return os.path.join(project, ".venv", "base", "bin", name)
+    return os.path.join(base_dir(project), "bin", os.path.basename(real))
 
 
 def stdlib_zips(project, real):
-    # Python looks for its stdlib as a zip first, from .venv/base up
-    # to /. An empty one there stops it before the project, where
-    # sandboxed code could leave its own.
+    # Python looks for its stdlib as a zip first, from the base
+    # directory up to /. An empty one there stops it at once.
     name = os.path.basename(real)
-    base = os.path.join(project, ".venv", "base")
+    base = base_dir(project)
     fname = name.replace(".", "", 1) + ".zip"
     return [
         os.path.join(base, x, fname)
@@ -306,16 +311,13 @@ def bwrap_args(project, real, conf, home, cwd, pycache):
     args += ["--bind", project, project]
     args += ["--ro-bind", venv, venv]
 
-    # When caged, show the real interpreter at a path of the venv
-    # and point bin/python there: Python names it as its base
-    # interpreter. Outside, that path is a stub of ours, so an
+    # When caged, bin/python points to the base stub, which the
+    # real interpreter is mounted over below: Python names that path
+    # as its base interpreter. Outside, it's a stub of ours, so an
     # environment built on it (uv run --with) starts in the sandbox.
-    python = real
     base = base_python(project, real)
-    if os.path.isfile(base):
-        args += ["--ro-bind", real, base]
-        python = base
-    args += venv_bin_args(os.path.join(venv, "bin"), python)
+    caged = os.path.isfile(base)
+    args += venv_bin_args(os.path.join(venv, "bin"), base if caged else real)
     binds = [("--ro-bind", "/usr"), ("--bind", project)]
 
     paths = [(path, "--bind") for path in conf["rw"]]
@@ -325,6 +327,13 @@ def bwrap_args(project, real, conf, home, cwd, pycache):
         if os.path.exists(path):
             args += [flag, os.path.realpath(path), path]
             binds.append((flag, path))
+
+    if caged:
+        # After the paths above, so none of them covers it. A file
+        # can be mounted over a file.
+        path = base_dir(project)
+        args += ["--ro-bind", path, path, "--ro-bind", real, base]
+        binds.append(("--ro-bind", path))
 
     if pycache:
         # PYTHONPYCACHEPREFIX is set: Python keeps the .pyc files in
@@ -371,7 +380,7 @@ def check_venv(project):
 
     # A symlink sits in the writable project: sandboxed code could
     # point it somewhere else.
-    for path in (".venv", ".venv/bin", ".venv/home", ".venv/base"):
+    for path in (".venv", ".venv/bin", ".venv/home"):
         path = os.path.join(project, path)
         if os.path.islink(path):
             die(f"{path} is a symlink, not supported")
@@ -395,9 +404,9 @@ def check_binds(project, conf):
 
 
 def check_own_files(project, conf):
-    # The package runs outside the sandbox. The config says what the
-    # sandbox can see.
-    for file in (os.path.dirname(__file__), config_path()):
+    # The package and the base stub run outside the sandbox. The
+    # config says what the sandbox can see.
+    for file in (os.path.dirname(__file__), config_path(), base_dir(project)):
         file = os.path.realpath(file)
         for path in (project, *conf["rw"]):
             real = os.path.realpath(path)
@@ -461,14 +470,14 @@ def run(argv):
         die(f"{base} is missing, run venvcage sync")
 
     env = filter_env(os.environ, conf["drop_env"], conf["keep_env"])
-    # uv builds a package in an environment made on .venv/base. The
-    # build has to write in uv's cache, so it runs outside, as it
-    # would without venvcage.
+    # uv builds a package in an environment made on the base stub.
+    # The build has to write in uv's cache, so it runs outside, as
+    # it would without venvcage.
     build = PROJECT is not None and "UV_INTERNAL__BUILD_DIR" in os.environ
     if build:
         env = os.environ
     if build or confined(conf):
-        # Outside, what is made on .venv/base needs our zip there.
+        # Outside, what is made on the base stub needs our zip.
         if PROJECT is not None:
             check_stdlib_zips(project, real)
         os.execve(real, [argv0, *rest], env)
@@ -482,7 +491,7 @@ def main():
     if argv[:1] == ["--config"]:
         CONFIG_FILE = argv[1]
         argv = argv[2:]
-    # From the stub in .venv/base, which other environments start.
+    # From the base stub, which other environments start.
     if argv[:1] == ["--project"]:
         PROJECT = argv[1]
         argv = argv[2:]

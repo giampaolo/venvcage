@@ -220,7 +220,7 @@ def uninstall(project):
     if real is not None:
         os.unlink(python)
         os.symlink(real, python)
-        stub.remove_base(project, real)
+    stub.remove_base(project)
     print(f"{color('uninstalled', GREEN, sys.stdout)} from {project}")
     # Or venvcage sync would cage it again.
     section = remove_project(project) if listed else None

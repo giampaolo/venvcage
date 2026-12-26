@@ -62,7 +62,8 @@ What it doesn't protect from
 - **Other programs in .venv/bin.** What the caged Python starts is in the
   sandbox too, but a package can ship a plain executable named ``git`` or
   ``make``, and with the venv activated that is the one your shell runs,
-  outside the sandbox.
+  outside the sandbox. It can replace ``bin/activate`` too: uv lets a wheel
+  write any file of the venv, except ``bin/python``.
 - **A Python which is not the venv's.** With the venv not activated,
   ``python3`` in a caged project is the system one, and it runs outside the
   sandbox.

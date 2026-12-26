@@ -106,7 +106,7 @@ def make(real, project=None):
     python = os.path.realpath(sys.executable)
     script = os.path.abspath(launcher.__file__)
     options = ["--config", os.path.abspath(config_path())]
-    # The stub in .venv/base can't tell the project from its path.
+    # The base stub is started by other paths than its own.
     if project is not None:
         options += ["--project", project]
     return STUB.format(
@@ -119,17 +119,12 @@ def make(real, project=None):
     )
 
 
-def base_dir(project, real):
-    path = launcher.base_python(project, real)
-    return os.path.dirname(os.path.dirname(path))
-
-
 def base_links(project, real):
     # What the interpreter looks for next to itself: stdlib, headers,
     # libraries. /usr holds the whole system, so there only the
     # directories named after the interpreter. lib is never a link
     # itself: the stdlib zip goes in it.
-    base = base_dir(project, real)
+    base = launcher.base_dir(project)
     prefix = os.path.dirname(os.path.dirname(real))
     names = ["lib", "lib64", "include", "share"]
     if prefix == "/usr":
@@ -171,7 +166,7 @@ def base_matches(project, real):
 
 @contextlib.contextmanager
 def locked(project):
-    # One install at a time: .venv/base is more than one file.
+    # One install at a time: it writes more than one file.
     fd = os.open(os.path.join(project, ".venv"), os.O_RDONLY)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
@@ -185,7 +180,7 @@ def write_base(project, real):
     links = base_links(project, real)
     if not links_match(links) or not zips_match(project, real):
         # The first time, or the interpreter changed: start over.
-        remove_base(project, real)
+        remove_base(project)
         for link, target in links.items():
             os.makedirs(os.path.dirname(link), exist_ok=True)
             os.symlink(target, link)
@@ -198,10 +193,17 @@ def write_base(project, real):
     write(path, make(real, project))
 
 
-def remove_base(project, real):
-    base = base_dir(project, real)
+def remove_base(project):
+    base = launcher.base_dir(project)
     if os.path.lexists(base):
         shutil.rmtree(base)
+
+    # The directories it was in, unless another project has its own.
+    top = os.path.dirname(normpath(launcher.BASE_ROOT))
+    path = os.path.dirname(base)
+    while path != top and os.path.isdir(path) and not os.listdir(path):
+        os.rmdir(path)
+        path = os.path.dirname(path)
 
 
 def inode(project):

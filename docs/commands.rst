@@ -29,8 +29,9 @@ project to ``~/.config/venvcage.conf``. The file is created if it's missing:
 
     [~/src/myproject]
 
-A second launcher is written in ``.venv/base``: the environments uv builds on
-the venv (``uv run --with``) start through it.
+A second launcher is written in ``~/.local/share/venvcage``, in a directory
+named after the project: the environments uv builds on the venv
+(``uv run --with``) start through it. ``venvcage uninstall`` removes it.
 
 It can be run again on a project which is caged already, in which case it
 writes the launcher again.

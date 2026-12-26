@@ -223,7 +223,7 @@ class TestUninstall(CagedVenvTestCase):
         ret = self.cmd("uninstall", self.project)
         assert ret.stdout == f"uninstalled from {self.project}\n"
         assert os.readlink(self.python) == real
-        assert not os.path.exists(self.venv + "/base")
+        assert not os.path.exists(self.home + "/.local/share/venvcage")
         code = f"import os; print(os.path.exists({self.home + '/secret'!r}))"
         assert self.py(code).stdout == "True\n"
         assert self.project not in read(self.config)
@@ -448,9 +448,8 @@ class TestSync(CagedVenvTestCase):
         assert read(self.python) == stub
 
     def test_no_base(self):
-        # A cage made before .venv/base existed.
         self.cage()
-        shutil.rmtree(self.venv + "/base")
+        shutil.rmtree(self.base)
         ret = self.py("pass")
         self.assert_refused(ret, "is missing, run venvcage sync")
 
@@ -459,9 +458,8 @@ class TestSync(CagedVenvTestCase):
         assert self.py("print('ran')").stdout == "ran\n"
 
     def test_no_stdlib_zip(self):
-        # A cage made before .venv/base had it.
         self.cage()
-        zips = glob.glob(self.venv + "/base/lib*/python*.zip")
+        zips = glob.glob(self.base + "/lib*/python*.zip")
         assert zips
         os.remove(zips[0])
         ret = self.cmd("list")

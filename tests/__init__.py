@@ -74,6 +74,8 @@ class CagedVenvTestCase(VenvcageTestCase):
         os.makedirs(self.project)
         write(os.path.join(self.home, "secret"), "x")
         self.venv = os.path.join(self.project, ".venv")
+        share = os.path.join(self.home, ".local", "share", "venvcage")
+        self.base = share + self.project + "/base"
         # Not sys.executable: it may be a venv the sandbox can't see.
         base = os.path.realpath(sys.executable)
         subprocess.run(

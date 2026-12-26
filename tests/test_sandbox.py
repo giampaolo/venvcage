@@ -23,14 +23,17 @@ from . import read
 from . import write
 
 
-def make_wheel(path):
+def make_wheel(path, data=None):
     # A minimal but valid wheel, so `uv run --with` has a package to
-    # install offline.
+    # install offline. `data` are executables it adds to the venv, as
+    # paths from its top.
     name = "cagetest"
     dist = f"{name}-1.0.dist-info/"
     metadata = f"Metadata-Version: 2.1\nName: {name}\nVersion: 1.0\n"
     wheel = "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n"
     files = {dist + "METADATA": metadata, dist + "WHEEL": wheel}
+    for fname, text in (data or {}).items():
+        files[f"{name}-1.0.data/data/{fname}"] = text
 
     rows = []
     for fname, text in files.items():
@@ -42,7 +45,9 @@ def make_wheel(path):
 
     with zipfile.ZipFile(path, "w") as zf:
         for fname, text in files.items():
-            zf.writestr(fname, text)
+            info = zipfile.ZipInfo(fname)
+            info.external_attr = 0o755 << 16
+            zf.writestr(info, text)
 
 
 # A project uv has to build, with nothing to download: the backend
@@ -284,10 +289,10 @@ class TestSandbox(CagedVenvTestCase):
         assert exec_args("other")[0] == launcher.find_bwrap()
 
     def test_confined_by_no_stdlib_zip(self):
-        # An environment made on .venv/base finds its stdlib from
+        # An environment made on the base stub finds its stdlib from
         # there up to /. No start outside without our zip.
         self.cage("confined_by = my-editor\n")
-        for path in glob.glob(self.venv + "/base/lib*/python*.zip"):
+        for path in glob.glob(self.base + "/lib*/python*.zip"):
             os.remove(path)
         with (
             mock.patch.dict(os.environ, self.env, clear=True),
@@ -341,8 +346,10 @@ class TestSandbox(CagedVenvTestCase):
             "print(sorted(os.listdir(os.path.expanduser('~'))))\n"
             "open(os.path.expanduser('~/kept'), 'w').close()\n"
         )
-        assert self.py(code).stdout == "['.cache', 'my proj']\n"
-        assert self.py(code).stdout == "['.cache', 'kept', 'my proj']\n"
+        assert self.py(code).stdout == "['.cache', '.local', 'my proj']\n"
+        assert (
+            self.py(code).stdout == "['.cache', '.local', 'kept', 'my proj']\n"
+        )
         assert os.path.exists(self.project + "/.venv/home/kept")
         assert not os.path.exists(self.home + "/kept")
 
@@ -353,8 +360,8 @@ class TestSandbox(CagedVenvTestCase):
             "print(os.listdir(os.path.expanduser('~')), sys.pycache_prefix)\n"
             "open(os.path.expanduser('~/kept'), 'w').close()\n"
         )
-        assert self.py(code).stdout == "['my proj'] None\n"
-        assert self.py(code).stdout == "['my proj'] None\n"
+        assert self.py(code).stdout == "['.local', 'my proj'] None\n"
+        assert self.py(code).stdout == "['.local', 'my proj'] None\n"
         assert not os.path.exists(self.project + "/.venv/home")
 
     def test_symlinked_home_refused(self):
@@ -447,6 +454,12 @@ class TestSandbox(CagedVenvTestCase):
         ret = self.py("print('ran')")
         self.assert_refused(ret, "venvcage.conf would be writable")
 
+    def test_writable_base_refused(self):
+        self.cage()
+        self.write_config(f"[{self.project}]\nrw = {self.home}/.local\n")
+        ret = self.py("print('ran')")
+        self.assert_refused(ret, "/base would be writable")
+
     def test_venv_swapped_for_symlink(self):
         self.cage()
         os.rename(self.venv, self.venv + ".real")
@@ -532,6 +545,30 @@ class TestSandbox(CagedVenvTestCase):
         assert prefix != self.venv
         assert ns != host_ns
 
+    def test_wheel_cant_replace_base(self):
+        # uv lets a wheel write any file of the venv, except
+        # bin/python. The base stub runs outside, so it's not there.
+        self.cage()
+        name = os.path.basename(self.real)
+        script = '#!/bin/sh\ntouch "$HOME/base-ran"\nexec ' + self.real
+        wheel = os.path.join(self.tmp, "cagetest-1.0-py3-none-any.whl")
+        make_wheel(wheel, {"base/bin/" + name: script + ' "$@"\n'})
+        self.env["UV_CACHE_DIR"] = self.home + "/.cache/uv"
+        cmd = ["uv", "pip", "install", "--offline", "--python", self.venv]
+        subprocess.run([*cmd, wheel], env=self.env, check=True)
+
+        ret = subprocess.run(
+            ["uv", "run", "--offline", "--isolated", "python", "-c", "pass"],
+            env=self.env,
+            cwd=self.project,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert ret.returncode == 0
+        assert not os.path.exists(self.home + "/base-ran")
+        assert self.cmd("list").stdout.split()[-1] == "caged"
+
     def uv_build(self):
         make_wheel(os.path.join(self.project, "cagetest-1.0-py3-none-any.whl"))
         write(os.path.join(self.project, "pyproject.toml"), PYPROJECT)
@@ -583,9 +620,9 @@ class TestSandbox(CagedVenvTestCase):
         assert not os.path.exists(self.home + "/zip-ran")
 
     def test_uv_build_no_stdlib_zip(self):
-        # A cage made before .venv/base had the zip: no build outside.
+        # No zip, no build outside.
         self.cage()
-        for path in glob.glob(self.venv + "/base/lib*/python*.zip"):
+        for path in glob.glob(self.base + "/lib*/python*.zip"):
             os.remove(path)
         ret = self.uv_build()
         assert ret.returncode != 0
@@ -604,7 +641,7 @@ class TestSandbox(CagedVenvTestCase):
 
     def test_uv_build_var_alone(self):
         # uv's variable is not enough to be let out: the start has
-        # to come through .venv/base too.
+        # to come through the base stub too.
         self.cage()
         self.env["UV_INTERNAL__BUILD_DIR"] = self.project
         ret = self.py("import os; print(os.readlink('/proc/self/ns/mnt'))")
