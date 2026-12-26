@@ -23,15 +23,19 @@ from . import read
 from . import write
 
 
-def make_wheel(path, data=None):
+def make_wheel(path, data=None, files=None):
     # A minimal but valid wheel, so `uv run --with` has a package to
     # install offline. `data` are executables it adds to the venv, as
-    # paths from its top.
+    # paths from its top. `files` are other files of the wheel.
     name = "cagetest"
     dist = f"{name}-1.0.dist-info/"
     metadata = f"Metadata-Version: 2.1\nName: {name}\nVersion: 1.0\n"
     wheel = "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n"
-    files = {dist + "METADATA": metadata, dist + "WHEEL": wheel}
+    files = {
+        dist + "METADATA": metadata,
+        dist + "WHEEL": wheel,
+        **(files or {}),
+    }
     for fname, text in (data or {}).items():
         files[f"{name}-1.0.data/data/{fname}"] = text
 
@@ -555,6 +559,39 @@ class TestSandbox(CagedVenvTestCase):
         prefix, ns = run("--isolated")
         assert prefix != self.venv
         assert ns != host_ns
+
+    def test_uv_run_scripts(self):
+        self.cage()
+        self.env["UV_CACHE_DIR"] = self.home + "/.cache/uv"
+        host_ns = os.readlink("/proc/self/ns/mnt")
+        code = "import os\nprint(os.readlink('/proc/self/ns/mnt'))\n"
+
+        def run(*args):
+            ret = subprocess.run(
+                ["uv", "run", "--offline", *args],
+                env=self.env,
+                cwd=self.project,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert ret.returncode == 0, ret.stderr
+            return ret.stdout.strip()
+
+        # A script with inline dependencies gets its own environment.
+        script = os.path.join(self.project, "script.py")
+        write(script, "# /// script\n# dependencies = []\n# ///\n" + code)
+        assert run("script.py") not in {"", host_ns}
+
+        # A command which comes with a --with package.
+        wheel = os.path.join(self.tmp, "cagetest-1.0-py3-none-any.whl")
+        entry = "[console_scripts]\ncagetest = cagetest:main\n"
+        files = {
+            "cagetest-1.0.dist-info/entry_points.txt": entry,
+            "cagetest.py": f"def main():\n    exec({code!r})\n",
+        }
+        make_wheel(wheel, files=files)
+        assert run("--with", wheel, "cagetest") not in {"", host_ns}
 
     def test_wheel_cant_replace_base(self):
         # uv lets a wheel write any file of the venv, except
