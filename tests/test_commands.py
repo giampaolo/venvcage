@@ -184,6 +184,13 @@ class TestInstall(CagedVenvTestCase):
         self.assert_refused(ret, "visible")
         assert os.path.islink(self.python)
 
+    def test_venv_from_caged_python(self):
+        # What `uv venv --allow-existing -p .venv/bin/python` leaves.
+        self.cage()
+        os.unlink(self.python)
+        os.symlink(glob.glob(self.base + "/bin/python*")[0], self.python)
+        self.assert_refused(self.install(), "recreate the venv")
+
     def test_symlinked_venv_refused(self):
         self.write_config(f"[{self.project}]\n")
         os.rename(self.venv, self.venv + ".real")

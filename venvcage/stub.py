@@ -267,7 +267,10 @@ def real_python(python):
         except OSError:
             continue
         if os.path.isabs(target):
-            return os.path.realpath(target)
+            real = os.path.realpath(target)
+            if parse(real) is not None:
+                die(f"{python} links to a caged Python, recreate the venv")
+            return real
         break
 
     die(
