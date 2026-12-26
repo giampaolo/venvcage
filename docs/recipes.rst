@@ -85,3 +85,24 @@ sandbox's home, which is ``.venv/home/.cache/pycache`` on disk.
 
 If ``PYTHONPYCACHEPREFIX`` is set already, that directory is used instead, and
 the project's part of it is made writable in the sandbox.
+
+Wheels only
+-----------
+
+A package which comes as a source archive is built at install time, by uv and
+outside the sandbox, and the build runs the package's own code. uv can be told
+to refuse those and install only wheels, which are just unpacked:
+
+.. code-block:: console
+
+    $ export UV_NO_BUILD=1
+    $ uv sync
+    hint: Wheels are required for `foo` because building from source is
+    disabled for all packages (i.e., with `--no-build`)
+
+It applies to ``uv pip install`` and ``uv run --with`` as well. With
+``uv sync`` the project itself is still built.
+
+uv has a ``no-build`` setting for this too, but use the environment variable: a
+``uv.toml`` in the project wins over the setting, wherever you put it, and the
+code in the sandbox can write one.
