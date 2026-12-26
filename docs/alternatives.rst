@@ -15,8 +15,9 @@ Similar projects
 - `drop`_ is not specific to Python either. ``drop run`` starts a sandboxed
   shell, and its firewall asks before a program connects to a new destination.
 
-venvcage doesn't restrict the network and doesn't sandbox the installs. If you
-need either, use one of these.
+venvcage can only turn the network off as a whole (``network = false``), and
+doesn't sandbox the installs. If you need to filter the network or to sandbox
+the installs, use one of these.
 
 .. _drop: https://github.com/wrr/drop
 .. _hozo: https://pypi.org/project/hozo/

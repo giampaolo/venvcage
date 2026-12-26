@@ -49,8 +49,9 @@ What it doesn't protect from
 - **The network is open.** Code in the sandbox can't read your keys, but it can
   send out what it does see: the project's source, its ``.env``, a secret in an
   environment variable with a plain name. It also reaches what listens on
-  ``127.0.0.1``: a database, a dev server. ``network = false`` turns it off for
-  a project.
+  ``127.0.0.1``: a database, a dev server. ``/proc/net`` lists the sockets and
+  the listening ports of your machine. ``network = false`` turns it off for a
+  project.
 - **Project files that run later, outside.** A dependency can still edit the
   ``Makefile`` or ``setup.py``, and those run unsandboxed the next time you use
   them. ``.git`` is read-only by default, which covers the git hooks. See
@@ -59,7 +60,8 @@ What it doesn't protect from
   still there at the next run of the same project, unless ``persistent_home``
   is off.
 - **Installs.** ``uv sync``, ``uv pip install`` and source builds run outside
-  the sandbox, with all your environment variables.
+  the sandbox, with all your environment variables. See :doc:`recipes` to
+  refuse the source builds.
 - **Other programs in .venv/bin.** What the caged Python starts is in the
   sandbox too, but a package can ship a plain executable named ``git`` or
   ``make``, and with the venv activated that is the one your shell runs,

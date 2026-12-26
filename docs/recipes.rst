@@ -103,6 +103,9 @@ to refuse those and install only wheels, which are just unpacked:
 It applies to ``uv pip install`` and ``uv run --with`` as well. With
 ``uv sync`` the project itself is still built.
 
+A wheel can still add programs to ``.venv/bin``, which run outside the sandbox
+when you start them. See :doc:`security`.
+
 uv has a ``no-build`` setting for this too, but use the environment variable: a
 ``uv.toml`` in the project wins over the setting, wherever you put it, and the
 code in the sandbox can write one.

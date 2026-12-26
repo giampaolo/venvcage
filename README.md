@@ -100,7 +100,8 @@ On Ubuntu 24.04 bubblewrap may need one more step, see
 
 ## What it doesn't do
 
-The network is open, so code in the sandbox can still send out what it sees:
+The network is open unless you set `network = false` for the project, so code
+in the sandbox can still send out what it sees:
 the project's source, its `.env`, most of your environment variables.
 Installs (`uv sync`, `uv pip install`) run outside the sandbox. Only venvs
 made by uv are supported. The rest is in [Security](docs/security.rst).
