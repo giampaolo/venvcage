@@ -71,6 +71,28 @@ jobs:
               exit 1
           fi
 
+  # The stdlib is in /usr/lib64 there.
+  fedora:
+    name: tests, fedora
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+      # bwrap can't make namespaces in a plain container.
+      options: --privileged
+    steps:
+      - name: Install the tools
+        run: dnf install -y bubblewrap git make python3 uv
+      - uses: actions/checkout@v7
+      # As root some tests can't work: it reads any file.
+      - name: Add a user
+        run: |
+          useradd tester
+          chown -R tester .
+      - name: Check that bwrap works
+        run: su tester -c "bwrap --ro-bind / / --unshare-user --unshare-pid true"
+      - run: su tester -c "make venv GROUP=test"
+      - run: su tester -c "make test-parallel"
+
   lint:
     runs-on: ubuntu-latest
     steps:
