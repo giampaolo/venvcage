@@ -81,7 +81,7 @@ jobs:
       options: --privileged
     steps:
       - name: Install the tools
-        run: dnf install -y bubblewrap git make python3 uv
+        run: dnf install -y bubblewrap git make python3 util-linux uv
       - uses: actions/checkout@v7
       # As root some tests can't work: it reads any file.
       - name: Add a user
