@@ -436,6 +436,15 @@ class TestSync(CagedVenvTestCase):
         assert ret.stdout == ""
         assert os.path.islink(self.python)
 
+    def test_orphaned_base_removed(self):
+        self.cage()
+        self.write_config("")
+        assert self.cmd("sync", "--dry-run").returncode == 0
+        assert os.path.isdir(self.base)
+        assert self.cmd("sync").returncode == 0
+        root = os.path.join(self.home, ".local/share/venvcage")
+        assert not os.path.exists(root)
+
     def test_dry_run(self):
         self.write_config(f"[{self.project}]\n[~/gone]\n")
         ret = self.cmd("sync", "--dry-run")

@@ -388,6 +388,14 @@ def sync():
             status = "ok"
         print_row(key, width, status)
 
+    if not DRY_RUN:
+        # What a project deleted without an uninstall leaves behind.
+        projects = [normpath(key) for key in keys]
+        for project in stub.base_projects():
+            venv = os.path.join(project, ".venv")
+            if project not in projects or not os.path.isdir(venv):
+                stub.remove_base(project)
+
     if failed:
         sys.exit(1)
 

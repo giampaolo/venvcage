@@ -209,6 +209,19 @@ def remove_base(project):
         path = os.path.dirname(path)
 
 
+def base_projects():
+    root = normpath(launcher.BASE_ROOT)
+    found = []
+    for path, dirs, _ in os.walk(root):
+        base = os.path.join(path, "base")
+        if os.path.isdir(os.path.join(base, "bin")) and path != root:
+            # A link could lead to the files of something else.
+            if not os.path.islink(base):
+                found.append(path[len(root) :])
+            dirs.remove("base")
+    return found
+
+
 def inode(project):
     if venv_status(project) not in {"caged", "stale"}:
         return None
