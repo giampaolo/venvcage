@@ -297,6 +297,13 @@ class TestList(CagedVenvTestCase):
         assert ret.returncode == 0
         assert ret.stdout.split("  ", 1) == [self.project, "broken\n"]
 
+    def test_list_venv_from_caged_python(self):
+        self.cage()
+        os.unlink(self.python)
+        os.symlink(glob.glob(self.base + "/bin/python*")[0], self.python)
+        ret = self.cmd("list")
+        assert ret.stdout.split("  ", 1) == [self.project, "broken\n"]
+
 
 class TestShow(CagedVenvTestCase):
     def test_show(self):

@@ -69,6 +69,9 @@ def venv_status(project):
     python = venv_python(project)
     try:
         stub = parse(python)
+        # A venv made from a caged Python links to its base stub.
+        if stub is None and parse(os.path.realpath(python)) is not None:
+            return "broken"
     except ValueError:
         return "broken"
     if stub is None:

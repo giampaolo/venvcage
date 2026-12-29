@@ -113,9 +113,11 @@ Shows the projects in the config file, and the state of their venv:
 the project directory is not there anymore. ``broken`` means the launcher is
 there but can't be read, e.g. because another version of venvcage wrote it.
 ``venvcage sync`` writes it again, taking the interpreter from the venv's
-``pyvenv.cfg``. If that fails too, recreate the venv. ``stale`` means the
-launcher was written by a venvcage which is somewhere else, or by an older one:
-it may still work, and ``venvcage sync`` writes it again.
+``pyvenv.cfg``. If that fails too, recreate the venv. You also get ``broken``
+for a venv made from a caged Python
+(``uv venv --allow-existing -p .venv/bin/python``): recreate that one too.
+``stale`` means the launcher was written by a venvcage which is somewhere else,
+or by an older one: it may still work, and ``venvcage sync`` writes it again.
 
 ``show``
 -----------------
