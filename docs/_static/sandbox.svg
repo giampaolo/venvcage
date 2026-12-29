@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 610 412" width="800" height="540" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13">
+<title>What the caged Python can see</title>
+<rect x="1" y="1" width="296" height="410" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.2"/>
+<text x="19" y="31" font-size="16" font-weight="600" fill="#1f2937">Without the cage</text>
+<text x="19" y="50" font-size="12" fill="#57606a">Your entire machine</text>
+<line x1="19" y1="63" x2="279" y2="63" stroke="#d0d7de"/>
+<rect x="313" y="1" width="296" height="410" rx="10" fill="#f6f8fa" stroke="#2fa84f" stroke-width="2"/>
+<text x="331" y="31" font-size="16" font-weight="600" fill="#1f2937">With the cage</text>
+<text x="331" y="50" font-size="12" fill="#57606a">Only what the project needs</text>
+<line x1="331" y1="63" x2="591" y2="63" stroke="#d0d7de"/>
+<text x="19" y="87" font-family="ui-monospace, SFMono-Regular, 'DejaVu Sans Mono', Menlo, Consolas, monospace" fill="#1f2937" xml:space="preserve">~</text>
+<text x="331" y="87" font-family="ui-monospace, SFMono-Regular, 'DejaVu Sans Mono', Menlo, Consolas, monospace" fill="#1f2937" xml:space="preserve">~</text>
+<rect x="427.8" y="72" width="165.2" height="21" rx="10.5" fill="#eaeef2"/>
+<text x="510.4" y="86.5" font-size="12" text-anchor="middle" fill="#57606a">its own, empty at first</text>
+<text x="19" y="117" font-family="ui-monospace, SFMono-Regular, 'DejaVu Sans Mono', Menlo, Consolas, monospace" fill="#1f2937" xml:space="preserve">~/.ssh  ~/.gnupg</text>
+<text x="331" y="117" font-family="ui-monospace, SFMono-Regular, 'DejaVu Sans Mono', Menlo, Consolas, monospace" fill="#8c959f" text-decoration="line-through" xml:space="preserve">~/.ssh  ~/.gnupg</text>
+<text x="584" y="116.5" font-size="12" text-anchor="end" fill="#8c959f">not there</text>
+<text x="19" y="147" font-family="ui-monospace, SFMono-Regular, 'DejaVu Sans Mono', Menlo, Consolas, monospace" fill="#1f2937" xml:space="preserve">~/.mozilla  ~/.config</text>
+<text x="331" y="147" font-family="ui-monospace, SFMono-Regular, 'DejaVu Sans Mono', Menlo, Consolas, monospace" fill="#8c959f" text-decoration="line-through" xml:space="preserve">~/.mozilla  ~/.config</text>
+<text x="584" y="146.5" font-size="12" text-anchor="end" fill="#8c959f">not there</text>
+<text x="19" y="177" font-family="ui-monospace, SFMono-Regular, 'DejaVu Sans Mono', Menlo, Consolas, monospace" fill="#1f2937" xml:space="preserve">~/src/otherproject</text>
+<text x="331" y="177" font-family="ui-monospace, SFMono-Regular, 'DejaVu Sans Mono', Menlo, Consolas, monospace" fill="#8c959f" text-decoration="line-through" xml:space="preserve">~/src/otherproject</text>
+<text x="584" y="176.5" font-size="12" text-anchor="end" fill="#8c959f">not there</text>
+<text x="19" y="207" font-family="ui-monospace, SFMono-Regular, 'DejaVu Sans Mono', Menlo, Consolas, monospace" fill="#1f2937" xml:space="preserve">~/src/myproject</text>
+<text x="331" y="207" font-family="ui-monospace, SFMono-Regular, 'DejaVu Sans Mono', Menlo, Consolas, monospace" fill="#1f2937" xml:space="preserve">~/src/myproject</text>
+<rect x="511.0" y="192" width="82.0" height="21" rx="10.5" fill="#dafbe1"/>
+<text x="552.0" y="206.5" font-size="12" text-anchor="middle" fill="#1a7f37">read-write</text>
+<path d="M25 215 v16 h10" fill="none" stroke="#8c959f"/>
+<text x="41" y="237" font-family="ui-monospace, SFMono-Regular, 'DejaVu Sans Mono', Menlo, Consolas, monospace" fill="#1f2937" xml:space="preserve">.venv  .git</text>
+<path d="M337 215 v16 h10" fill="none" stroke="#8c959f"/>
+<text x="353" y="237" font-family="ui-monospace, SFMono-Regular, 'DejaVu Sans Mono', Menlo, Consolas, monospace" fill="#1f2937" xml:space="preserve">.venv  .git</text>
+<rect x="517.4" y="222" width="75.6" height="21" rx="10.5" fill="#ddf4ff"/>
+<text x="555.2" y="236.5" font-size="12" text-anchor="middle" fill="#0969da">read-only</text>
+<text x="19" y="267" font-family="ui-monospace, SFMono-Regular, 'DejaVu Sans Mono', Menlo, Consolas, monospace" fill="#1f2937" xml:space="preserve">/usr  /etc</text>
+<text x="331" y="267" font-family="ui-monospace, SFMono-Regular, 'DejaVu Sans Mono', Menlo, Consolas, monospace" fill="#1f2937" xml:space="preserve">/usr  /etc</text>
+<rect x="517.4" y="252" width="75.6" height="21" rx="10.5" fill="#ddf4ff"/>
+<text x="555.2" y="266.5" font-size="12" text-anchor="middle" fill="#0969da">read-only</text>
+<text x="19" y="297" font-family="ui-monospace, SFMono-Regular, 'DejaVu Sans Mono', Menlo, Consolas, monospace" fill="#1f2937" xml:space="preserve">/tmp</text>
+<text x="331" y="297" font-family="ui-monospace, SFMono-Regular, 'DejaVu Sans Mono', Menlo, Consolas, monospace" fill="#1f2937" xml:space="preserve">/tmp</text>
+<rect x="485.4" y="282" width="107.6" height="21" rx="10.5" fill="#eaeef2"/>
+<text x="539.2" y="296.5" font-size="12" text-anchor="middle" fill="#57606a">its own, empty</text>
+<text x="19" y="327" fill="#1f2937" xml:space="preserve">other processes</text>
+<text x="331" y="327" fill="#8c959f" text-decoration="line-through" xml:space="preserve">other processes</text>
+<text x="584" y="326.5" font-size="12" text-anchor="end" fill="#8c959f">not visible</text>
+<text x="19" y="357" fill="#1f2937" xml:space="preserve">D-Bus, keyring, SSH agent</text>
+<text x="331" y="357" fill="#8c959f" text-decoration="line-through" xml:space="preserve">D-Bus, keyring, SSH agent</text>
+<text x="584" y="356.5" font-size="12" text-anchor="end" fill="#8c959f">not exposed</text>
+<text x="19" y="387" fill="#1f2937" xml:space="preserve">network</text>
+<text x="331" y="387" fill="#1f2937" xml:space="preserve">network</text>
+<rect x="479.0" y="372" width="114.0" height="21" rx="10.5" fill="#fff8c5"/>
+<text x="536.0" y="386.5" font-size="12" text-anchor="middle" fill="#9a6700">open by default</text>
+</svg>

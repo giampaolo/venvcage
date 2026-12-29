@@ -52,16 +52,16 @@ the real interpreter inside the sandbox. Any command that uses the venv's
 Python goes through it (`pytest`, `black .`, `python3 -m foo`,
 `uv run pytest`), with no command prefix and nothing to remember.
 
-Inside the sandbox the code can access:
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/_static/sandbox-dark.svg">
+    <img src="docs/_static/sandbox.svg" alt="What your machine has, next to what the caged Python can reach" width="100%">
+  </picture>
+</p>
 
-- the project directory (read-write)
-- its `.venv` and `.git` (read-only)
-- system directories such as `/usr` and `/etc` (read-only)
-- the network
-
-Your home directory is replaced by one which belongs to the venv and starts
-empty, `/tmp` is private, and the usual D-Bus, keyring and SSH agent sockets
-are not exposed. Other processes on the machine are not visible either.
+This is what a project gets by default. The home directory is not yours: it
+belongs to the venv (`.venv/home`) and starts empty. What is not there looks
+like a missing file to the code, not like a permission error.
 
 ## The config file
 

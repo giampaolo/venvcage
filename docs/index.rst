@@ -56,19 +56,18 @@ automatically sandboxed, with no command prefix and nothing to remember:
     python3 -m foo
     uv run pytest
 
-What the caged venv can see
----------------------------
+Life inside the cage
+--------------------
 
-By default, the code inside the sandbox can access:
+.. image:: _static/sandbox.svg
+   :class: only-light
+   :width: 100%
+   :alt: What your machine has, next to what the caged Python can reach
 
-- the project directory (read-write)
-- its ``.venv`` and ``.git`` (read-only)
-- system directories such as ``/usr`` and ``/etc`` (read-only)
-- the network
-
-Your home directory is replaced by one which belongs to the venv and starts
-empty, ``/tmp`` is private, and the usual D-Bus, keyring and SSH agent sockets
-are not exposed. Other processes on the machine are not visible either.
+.. image:: _static/sandbox-dark.svg
+   :class: only-dark
+   :width: 100%
+   :alt: What your machine has, next to what the caged Python can reach
 
 The config file
 ---------------
