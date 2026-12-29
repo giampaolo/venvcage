@@ -145,19 +145,21 @@ def check_aliases(bin):
         if not name.startswith("python") or name == "python":
             continue
         if not os.path.islink(path) or os.readlink(path) != "python":
-            die(f"unsupported venv layout: {path} is not a symlink to python")
+            return die(
+                f"unsupported venv layout: {path} is not a symlink to python"
+            )
 
 
 def check_name(project):
     # The path becomes a section header in the config.
     if "\n" in project or "\r" in project:
-        die(f"{project!r} has a line break in its name")
+        return die(f"{project!r} has a line break in its name")
 
 
 def check_visible(real, conf):
     visible = ["/usr", *conf["ro"], *conf["rw"]]
     if not any(real.startswith(path + "/") for path in visible):
-        die(
+        return die(
             f"{real} won't be visible in the sandbox: add the directory of"
             " that Python to ro in the config"
         )
@@ -215,7 +217,7 @@ def uninstall(project):
         check_venv(project)
         real = stub.recorded_python(python)
     if real is None and not listed:
-        die(f"not installed in {project}")
+        return die(f"not installed in {project}")
 
     if real is not None:
         os.unlink(python)
@@ -229,13 +231,13 @@ def uninstall(project):
     try:
         clean_home(project)
     except ValueError as err:
-        die(err)
+        return die(err)
 
 
 def show(project):
     conf = project_conf(load_config(), project)
     if conf is None:
-        die(f"{project} is not listed in the config")
+        return die(f"{project} is not listed in the config")
 
     print(color(f"[{tilde(project)}]", BOLD, sys.stdout))
     for key in CONFIG_LISTS:
@@ -392,10 +394,10 @@ def sync():
 
 def run_command(project, command):
     if not command:
-        die("run: no command given")
+        return die("run: no command given")
     conf = sandbox_conf(project)
     if confined(conf):
-        die("can't start the sandbox under this AppArmor profile")
+        return die("can't start the sandbox under this AppArmor profile")
     venv = os.path.join(project, ".venv")
     real = stub.real_python(stub.venv_python(project))
     check_visible(real, conf)
@@ -436,7 +438,7 @@ def clean(project):
     if ALL:
         projects = [normpath(key) for key in config if key != "defaults"]
     elif project_conf(config, project) is None:
-        die(f"{project} is not listed in the config")
+        return die(f"{project} is not listed in the config")
     else:
         projects = [project]
 
@@ -480,7 +482,7 @@ def find_project():
     # Whatever it is: a broken .venv is refused later, not skipped.
     while not os.path.lexists(os.path.join(path, ".venv")):
         if path == os.path.dirname(path):
-            die(f"no .venv in {cwd} or its parents")
+            return die(f"no .venv in {cwd} or its parents")
         path = os.path.dirname(path)
     return path
 
@@ -534,7 +536,7 @@ def parse_cli():
     COMMAND = args.command
     ALL = getattr(args, "all", False)
     if ALL and args.project is not None:
-        die("give a project or --all, not both")
+        return die("give a project or --all, not both")
     if "project" in args and not ALL:
         PROJECT = find_project() if args.project is None else args.project
         PROJECT = os.path.abspath(normpath(PROJECT))
@@ -566,4 +568,4 @@ def main():
     elif COMMAND == "install":
         install(PROJECT)
     else:
-        die(f"{COMMAND}: not implemented")
+        return die(f"{COMMAND}: not implemented")

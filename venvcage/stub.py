@@ -251,10 +251,10 @@ def recorded_python(python):
         # A launcher of ours in another format: ask the venv.
         real = python_from_cfg(python)
         if real is None:
-            die(f"{err}, recreate the venv")
+            return die(f"{err}, recreate the venv")
         return real
     except ValueError as err:
-        die(f"{err}, recreate the venv")
+        return die(f"{err}, recreate the venv")
     return None if stub is None else stub["real"]
 
 
@@ -274,13 +274,15 @@ def real_python(python):
             try:
                 stub = parse(real)
             except ValueError as err:
-                die(str(err))
+                return die(str(err))
             if stub is not None:
-                die(f"{python} links to a caged Python, recreate the venv")
+                return die(
+                    f"{python} links to a caged Python, recreate the venv"
+                )
             return real
         break
 
-    die(
+    return die(
         f"unsupported venv layout: {python} is not a symlink to an"
         " interpreter outside the venv"
     )

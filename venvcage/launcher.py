@@ -120,17 +120,19 @@ def load_config():
     except FileNotFoundError:
         return {}
     except OSError as err:
-        die(f"{path}: {err.strerror}")
+        return die(f"{path}: {err.strerror}")
     except UnicodeError:
-        die(f"{path} is not valid UTF-8")
+        return die(f"{path} is not valid UTF-8")
     except configparser.Error as err:
-        die(f"{path}: {config_error(err)}")
+        return die(f"{path}: {config_error(err)}")
 
     config = {}
     for name in parser.sections():
         # Or it'd depend on the current directory.
         if name != "defaults" and not os.path.isabs(normpath(name)):
-            die(f"{path}: [{name}] must be an absolute path, or start with ~")
+            return die(
+                f"{path}: [{name}] must be an absolute path, or start with ~"
+            )
         table = config[name] = {}
         for key, value in parser[name].items():
             if key in CONFIG_LISTS:
@@ -140,11 +142,13 @@ def load_config():
                 try:
                     table[key] = parser[name].getboolean(key)
                 except ValueError:
-                    die(f"{path}: {key} in [{name}] must be true or false")
+                    return die(
+                        f"{path}: {key} in [{name}] must be true or false"
+                    )
             else:
-                die(f"{path}: unknown key {key!r} in [{name}]")
+                return die(f"{path}: unknown key {key!r} in [{name}]")
         if "unconfined" in table.get("confined_by", []):
-            die(
+            return die(
                 f"{path}: confined_by = unconfined in [{name}] would turn"
                 " the sandbox off"
             )
@@ -382,14 +386,14 @@ def filter_env(environ, drop, keep):
 
 def check_venv(project):
     if not os.path.isdir(os.path.join(project, ".venv")):
-        die(f"no .venv in {project}")
+        return die(f"no .venv in {project}")
 
     # A symlink sits in the writable project: sandboxed code could
     # point it somewhere else.
     for path in (".venv", ".venv/bin", ".venv/home"):
         path = os.path.join(project, path)
         if os.path.islink(path):
-            die(f"{path} is a symlink, not supported")
+            return die(f"{path} is a symlink, not supported")
 
 
 def check_binds(project, conf):
@@ -399,14 +403,16 @@ def check_binds(project, conf):
         for path in conf[mode]:
             real = os.path.realpath(path)
             if os.path.commonpath([real, venv]) in {real, venv}:
-                die(f"{mode} = {path} in the config covers {venv}")
+                return die(f"{mode} = {path} in the config covers {venv}")
             # Sandboxed code can make symlinks in the project.
             inside = path.startswith(project + "/")
             if (
                 inside
                 and real != os.path.realpath(project) + path[len(project) :]
             ):
-                die(f"{mode} = {path} in the config goes through a symlink")
+                return die(
+                    f"{mode} = {path} in the config goes through a symlink"
+                )
 
 
 def check_own_files(project, conf):
@@ -417,14 +423,14 @@ def check_own_files(project, conf):
         for path in (project, *conf["rw"]):
             real = os.path.realpath(path)
             if os.path.commonpath([file, real]) in {file, real}:
-                die(f"{file} would be writable in the sandbox")
+                return die(f"{file} would be writable in the sandbox")
 
 
 def sandbox_conf(project):
     check_venv(project)
     conf = project_conf(load_config(), project)
     if conf is None:
-        die(f"{project} is not listed in the config")
+        return die(f"{project} is not listed in the config")
     check_binds(project, conf)
     check_own_files(project, conf)
     return conf
@@ -433,10 +439,10 @@ def sandbox_conf(project):
 def check_stdlib_zips(project, real):
     zips = stdlib_zips(project, real)
     if not zips:
-        die(f"can't find the standard library of {real}")
+        return die(f"can't find the standard library of {real}")
     for path in zips:
         if not os.path.isfile(path):
-            die(f"{path} is missing, run venvcage sync")
+            return die(f"{path} is missing, run venvcage sync")
 
 
 def confined(conf):
@@ -449,7 +455,7 @@ def find_bwrap():
     for path in BWRAP:
         if os.access(path, os.X_OK):
             return path
-    die("bwrap not found or not executable, install bubblewrap")
+    return die("bwrap not found or not executable, install bubblewrap")
 
 
 def exec_bwrap(project, real, conf, env, cmd):
@@ -473,7 +479,7 @@ def run(argv):
     conf = sandbox_conf(project)
     base = base_python(project, real)
     if not os.path.isfile(base):
-        die(f"{base} is missing, run venvcage sync")
+        return die(f"{base} is missing, run venvcage sync")
 
     env = filter_env(os.environ, conf["drop_env"], conf["keep_env"])
     # uv builds a package in an environment made on the base stub.
@@ -502,7 +508,7 @@ def main():
         PROJECT = argv[1]
         argv = argv[2:]
     if argv[:1] != ["--run"]:
-        die("this is the launcher, use the venvcage command")
+        return die("this is the launcher, use the venvcage command")
     run(argv[1:])
 
 
