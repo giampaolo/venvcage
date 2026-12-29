@@ -268,7 +268,11 @@ def real_python(python):
             continue
         if os.path.isabs(target):
             real = os.path.realpath(target)
-            if parse(real) is not None:
+            try:
+                stub = parse(real)
+            except ValueError as err:
+                die(str(err))
+            if stub is not None:
                 die(f"{python} links to a caged Python, recreate the venv")
             return real
         break

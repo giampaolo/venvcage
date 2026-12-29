@@ -191,6 +191,17 @@ class TestInstall(CagedVenvTestCase):
         os.symlink(glob.glob(self.base + "/bin/python*")[0], self.python)
         self.assert_refused(self.install(), "recreate the venv")
 
+    def test_unreadable_interpreter(self):
+        self.write_config(f"[{self.project}]\n")
+        target = os.path.join(self.home, "python")
+        write(target, "")
+        os.chmod(target, 0)
+        os.unlink(self.python)
+        os.symlink(target, self.python)
+        ret = self.install()
+        self.assert_refused(ret, "can't read")
+        assert "Traceback" not in ret.stderr
+
     def test_symlinked_venv_refused(self):
         self.write_config(f"[{self.project}]\n")
         os.rename(self.venv, self.venv + ".real")
